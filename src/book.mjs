@@ -147,6 +147,7 @@ export function serialise(a) {
     `id: ${a.id}`, `kind: ${a.kind}`, `title: ${scalar(a.title)}`,
     a.domain ? `domain: ${a.domain}` : null, `status: ${a.status}`, a.since ? `since: ${a.since}` : null,
     `keywords: ${list(a.keywords)}`, `projects: ${list(a.projects)}`,
+    a.by ? `by: ${scalar(a.by)}` : null,
     a.force ? `force: ${a.force}` : null, a.scope ? `scope: ${scalar(a.scope)}` : null, a.basis ? `basis: ${a.basis}` : null,
     a.confidence ? `confidence: ${a.confidence}` : null, a.sources?.length ? `sources: ${list(a.sources)}` : null,
     a.legacy ? `legacy: ${JSON.stringify(String(a.legacy))}` : null,

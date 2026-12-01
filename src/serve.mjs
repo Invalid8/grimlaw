@@ -1,0 +1,112 @@
+import { createServer } from 'node:http';
+import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { timingSafeEqual, randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { handle, run } from './mcp.mjs';
+import { commands } from './commands.mjs';
+import { findBookRoot, openBook } from './book.mjs';
+import { withSync } from './sync.mjs';
+
+const OWNER_COMMANDS = new Set(['approve', 'retire', 'set', 'link', 'unlink', 'supersede']);
+
+export function createBookServer(opts) {
+  const root = opts.book ? resolve(opts.book) : findBookRoot();
+  if (!root) throw new Error('Run this inside a book, or pass --book <path>.');
+  const token = opts.token || process.env.LARP_TOKEN || '';
+  const ownerToken = opts.ownerToken || process.env.LARP_OWNER_TOKEN || '';
+  const same = (a, b) => !!a && !!b && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  const cookie = (req, name) => decodeURIComponent((req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`))?.[1] || '');
+  const isOwner = (req) => same(cookie(req, 'larp_owner') || req.headers['x-larp-owner'] || '', ownerToken);
+  const isAgent = (req) => !token || same((req.headers.authorization || '').replace(/^Bearer\s+/i, '') || cookie(req, 'larp_token'), token);
+  const send = (res, status, type, body, headers = {}) => { res.writeHead(status, { 'content-type': type, ...headers }); res.end(body); };
+  const sendJson = (res, status, value, headers) => send(res, status, 'application/json', JSON.stringify(value), headers);
+  const readJson = async (req) => { let raw = ''; for await (const chunk of req) raw += chunk; return JSON.parse(raw); };
+  const quiet = async (fn) => { const log = console.log; console.log = () => {}; try { return await fn(); } finally { console.log = log; } };
+
+  async function act(steps) {
+    if (!Array.isArray(steps) || !steps.length || steps.some((s) => !OWNER_COMMANDS.has(s?.cmd) || !Array.isArray(s.args))) throw new Error('unknown action');
+    const book = openBook(root);
+    const done = [];
+    await withSync(book, steps[0].cmd, steps.map((s) => s.args[0]), async () => {
+      for (const s of steps) {
+        const r = await run(() => commands[s.cmd](s.args.map(String), { book: root, reason: s.reason }));
+        if (r.isError) throw new Error(r.text);
+        done.push(r.text);
+      }
+    }, () => quiet(() => commands.index([], { book: root })));
+    return done.join('\n');
+  }
+
+  return createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/health') return sendJson(res, 200, { ok: true });
+    const handoff = [['token', 'larp_token', token], ['owner', 'larp_owner', ownerToken]].filter(([q, , secret]) => same(url.searchParams.get(q) || '', secret));
+    if (req.method === 'GET' && handoff.length) {
+      const cookies = handoff.map(([, name, secret]) => `${name}=${encodeURIComponent(secret)}; HttpOnly; SameSite=Strict; Path=/`);
+      return send(res, 303, 'text/plain', '', { location: url.pathname, 'set-cookie': cookies });
+    }
+    const owner = isOwner(req);
+    if (!owner && !isAgent(req)) return sendJson(res, 401, { error: 'unauthorised' }, { 'www-authenticate': 'Bearer' });
+    try {
+      if (req.method === 'POST' && url.pathname === '/mcp') {
+        let msg;
+        try { msg = await readJson(req); } catch { return sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
+        const batch = Array.isArray(msg);
+        const replies = (await Promise.all((batch ? msg : [msg]).map((m) => handle(m, { book: root })))).filter(Boolean);
+        if (!replies.length) return send(res, 202, 'application/json', '');
+        return sendJson(res, 200, batch ? replies : replies[0]);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/me') return sendJson(res, 200, { owner });
+      if (req.method === 'POST' && url.pathname === '/api/act') {
+        if (!owner) return sendJson(res, 403, { error: 'Only the owner can decide. Open the link larp view printed.' });
+        if (!/^application\/json/.test(req.headers['content-type'] || '')) return sendJson(res, 415, { error: 'send JSON' });
+        try { return sendJson(res, 200, { ok: true, text: await act((await readJson(req)).steps) }); }
+        catch (e) { return sendJson(res, 400, { error: e.message }); }
+      }
+      if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/book.html')) {
+        await quiet(() => commands.index([], { book: root }));
+        const page = join(root, 'views', 'book.html');
+        return send(res, 200, 'text/html; charset=utf-8', existsSync(page) ? readFileSync(page) : 'No book page yet.', { 'cache-control': 'no-store' });
+      }
+      return sendJson(res, 404, { error: 'not found' });
+    } catch (e) {
+      return sendJson(res, 500, { error: e.message });
+    }
+  });
+}
+
+export function serve(opts) {
+  const host = opts.host || '127.0.0.1';
+  const port = +(opts.port || process.env.PORT || 7337);
+  const token = opts.token || process.env.LARP_TOKEN || '';
+  if (!token && host !== '127.0.0.1' && host !== 'localhost') throw new Error('Refusing to serve beyond this machine without a token. Pass --token or set LARP_TOKEN.');
+  const server = createBookServer({ ...opts, ownerToken: opts['owner-token'] });
+  server.listen(port, host, () => process.stderr.write(`larp: serving at http://${host}:${port}  (MCP at /mcp${token ? ', token required' : ''}${opts['owner-token'] || process.env.LARP_OWNER_TOKEN ? ', owner key set' : ''})\n`));
+  return server;
+}
+
+export function viewBook(opts) {
+  const root = opts.book ? resolve(opts.book) : findBookRoot();
+  if (!root) throw new Error('Run larp view inside a book, or pass --book <path>.');
+  const keyFile = join(root, '.larp', 'owner-key');
+  if (!existsSync(keyFile)) {
+    mkdirSync(dirname(keyFile), { recursive: true });
+    writeFileSync(keyFile, randomBytes(24).toString('hex'), { mode: 0o600 });
+  }
+  const ownerToken = readFileSync(keyFile, 'utf8').trim();
+  const server = createBookServer({ book: root, ownerToken });
+  const announce = () => {
+    const url = `http://localhost:${server.address().port}/?owner=${ownerToken}`;
+    console.log(`Your book is open at ${url}\nApprove, retire and resolve right there. Ctrl+C to stop.`);
+    if (opts['no-open']) return;
+    const [bin, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
+    spawn(bin, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+  };
+  server.once('error', (e) => {
+    if (e.code !== 'EADDRINUSE') throw e;
+    server.listen(0, '127.0.0.1', announce);
+  });
+  server.listen(+(opts.port || process.env.PORT || 7338), '127.0.0.1', announce);
+  return server;
+}

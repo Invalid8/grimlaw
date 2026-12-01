@@ -1,0 +1,104 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
+const home = mkdtempSync(join(tmpdir(), 'larp-sync-'));
+const env = { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
+const larp = (cwd, ...args) => execFileSync('node', [BIN, ...args], { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8' });
+const remote = join(home, 'remote.git'), pc = join(home, 'pc'), vps = join(home, 'vps');
+
+test('a book syncs between two machines through a private remote', () => {
+  git(home, 'init', '-q', '--bare', '-b', 'main', remote);
+  larp(home, 'init', pc, '--owner', 'Ada');
+  const cfg = JSON.parse(readFileSync(join(pc, 'larp.json'), 'utf8'));
+  cfg.sync = { auto: true };
+  writeFileSync(join(pc, 'larp.json'), JSON.stringify(cfg, null, 2));
+  git(pc, 'init', '-q', '-b', 'main');
+  git(pc, 'remote', 'add', 'origin', remote);
+  assert.match(larp(pc, 'sync', 'Open the book'), /Committed, up to date, pushed to/);
+  git(home, 'clone', '-q', remote, vps);
+  assert.ok(readFileSync(join(pc, '.gitignore'), 'utf8').includes('views/'));
+
+  larp(vps, 'capture', '--said', 'feels too fady', '--shown', 'crossfade', '--machine', 'vps', 'Welcome buttons');
+  const pushed = git(home, '--git-dir', remote, 'log', '--oneline', '-1');
+  assert.match(pushed, /larp capture: Welcome buttons/);
+
+  rmSync(join(pc, '.larp', 'last-pull'), { force: true });
+  assert.match(larp(pc, 'find', 'fady'), /Welcome buttons/);
+  const caseFile = readdirSync(join(pc, 'atoms', 'cases'))[0];
+  assert.match(readFileSync(join(pc, 'atoms', 'cases', caseFile), 'utf8'), /by: vps/);
+  assert.ok(!git(pc, 'ls-files').includes('views/'));
+});
+
+test('a clash between machines keeps both sides safe and says which file', () => {
+  const file = readdirSync(join(vps, 'atoms', 'cases'))[0];
+  const pcPath = join(pc, 'atoms', 'cases', file), vpsPath = join(vps, 'atoms', 'cases', file);
+  writeFileSync(vpsPath, readFileSync(vpsPath, 'utf8').replace('## Change\n', '## Change\n\nMorphed the button on the VPS.\n'));
+  larp(vps, 'sync', 'vps edit');
+  writeFileSync(pcPath, readFileSync(pcPath, 'utf8').replace('## Change\n', '## Change\n\nRolled the label on the PC.\n'));
+  let out = '';
+  try { larp(pc, 'sync', 'pc edit'); } catch (e) { out = e.stdout + e.stderr; }
+  assert.match(out, /changed on both machines: atoms\/cases\//);
+  assert.match(readFileSync(pcPath, 'utf8'), /Rolled the label on the PC/);
+  assert.ok(!existsSync(join(pc, '.git', 'rebase-merge')));
+});
+
+test('larp serve speaks MCP over HTTP and guards it with a token', async () => {
+  const port = 7400 + Math.floor(Math.random() * 400);
+  const p = spawn('node', [BIN, 'serve', '--book', vps, '--port', String(port), '--token', 's3cret'], { env });
+  await new Promise((r) => p.stderr.once('data', r));
+  const post = (body, token) => fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+  try {
+    assert.equal((await fetch(`http://127.0.0.1:${port}/health`)).status, 200);
+    assert.equal((await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).status, 401);
+    assert.equal((await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, 'wrong')).status, 401);
+    const list = await (await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, 's3cret')).json();
+    assert.ok(list.result.tools.some((t) => t.name === 'larp_brief'));
+    const found = await (await post({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'larp_find', arguments: { query: 'fady' } } }, 's3cret')).json();
+    assert.match(found.result.content[0].text, /Welcome buttons/);
+    const handoff = await fetch(`http://127.0.0.1:${port}/?token=s3cret`, { redirect: 'manual' });
+    assert.equal(handoff.status, 303);
+    const cookie = (handoff.headers.get('set-cookie') || '').split(';')[0];
+    assert.match(cookie, /^larp_token=/);
+    const page = await fetch(`http://127.0.0.1:${port}/`, { headers: { cookie } });
+    assert.match(await page.text(), /<title>Ada’s grimoire/);
+    const me = await (await fetch(`http://127.0.0.1:${port}/api/me`, { headers: { cookie } })).json();
+    assert.equal(me.owner, false);
+    const act = await fetch(`http://127.0.0.1:${port}/api/act`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ steps: [{ cmd: 'retire', args: ['motion.fluid-over-fady'] }] }) });
+    assert.equal(act.status, 403);
+  } finally { p.kill(); }
+});
+
+test('serve refuses to listen beyond this machine without a token', () => {
+  let out = '';
+  try { execFileSync('node', [BIN, 'serve', '--book', vps, '--host', '0.0.0.0'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000 }); } catch (e) { out = e.stderr; }
+  assert.match(out, /without a token/);
+});
+
+test('the owner key decides from the page; agents cannot', async () => {
+  const port = 7400 + Math.floor(Math.random() * 400);
+  larp(vps, 'new', 'law', '--domain', 'motion', 'Slide sheets from their edge');
+  const p = spawn('node', [BIN, 'serve', '--book', vps, '--port', String(port), '--token', 'agent', '--owner-token', 'owner'], { env });
+  await new Promise((r) => p.stderr.once('data', r));
+  const act = (headers, steps) => fetch(`http://127.0.0.1:${port}/api/act`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ steps }) });
+  try {
+    assert.equal((await act({ authorization: 'Bearer agent' }, [{ cmd: 'approve', args: ['motion.slide-sheets-from-their-edge'] }])).status, 403);
+    const handoff = await fetch(`http://127.0.0.1:${port}/?owner=owner`, { redirect: 'manual' });
+    const cookie = (handoff.headers.get('set-cookie') || '').split(';')[0];
+    assert.equal((await (await fetch(`http://127.0.0.1:${port}/api/me`, { headers: { cookie } })).json()).owner, true);
+    assert.equal((await act({ cookie }, [{ cmd: 'rm', args: ['x'] }])).status, 400);
+    const bad = await act({ cookie }, [{ cmd: 'set', args: ['motion.slide-sheets-from-their-edge', 'force', 'loud'] }]);
+    assert.equal(bad.status, 400);
+    assert.match((await bad.json()).error, /force must be/);
+    const ok = await act({ cookie }, [{ cmd: 'set', args: ['motion.slide-sheets-from-their-edge', 'force', 'always'] }, { cmd: 'approve', args: ['motion.slide-sheets-from-their-edge'] }]);
+    assert.equal(ok.status, 200);
+    assert.match(readFileSync(join(vps, 'atoms', 'laws', 'motion', 'slide-sheets-from-their-edge.md'), 'utf8'), /status: approved[\s\S]*force: always/);
+    assert.match(git(home, '--git-dir', remote, 'log', '--oneline', '-1'), /larp set/);
+  } finally { p.kill(); }
+});

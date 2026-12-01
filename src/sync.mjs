@@ -1,0 +1,68 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const TRACKED = ['atoms', 'nerves.json', 'evals', 'larp.json', 'AGENTS.md', 'README.md', '.gitignore'];
+const READS = new Set(['brief', 'find', 'show', 'review', 'view', 'stats', 'check', 'eval']);
+const WRITES = new Set(['capture', 'new', 'approve', 'retire', 'set', 'link', 'unlink', 'supersede', 'index', 'import', 'absorb', 'distill']);
+const PULL_EVERY_MS = 60_000;
+
+const git = (root, args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const tryGit = (root, args) => { try { return git(root, args); } catch { return null; } };
+const note = (msg) => process.stderr.write(`larp: ${msg}\n`);
+
+export const isRepo = (root) => tryGit(root, ['rev-parse', '--is-inside-work-tree']) === 'true';
+export const remoteOf = (root) => tryGit(root, ['remote', 'get-url', 'origin']);
+
+function pull(root) {
+  const before = tryGit(root, ['rev-parse', 'HEAD']);
+  try {
+    git(root, ['pull', '--rebase', '--autostash', '-q']);
+  } catch (e) {
+    const conflicts = tryGit(root, ['diff', '--name-only', '--diff-filter=U']);
+    tryGit(root, ['rebase', '--abort']);
+    throw new Error(conflicts ? `these files changed on both machines: ${conflicts.split('\n').join(', ')}. Your work is saved locally; resolve them with git, then run larp sync.` : `pull failed: ${e.stderr?.toString().trim() || e.message}`);
+  }
+  mkdirSync(join(root, '.larp'), { recursive: true });
+  writeFileSync(join(root, '.larp', 'last-pull'), String(Date.now()));
+  return before !== tryGit(root, ['rev-parse', 'HEAD']);
+}
+
+function track(root) {
+  if (tryGit(root, ['rev-parse', '--abbrev-ref', '@{u}'])) return true;
+  const branch = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  git(root, ['fetch', '-q', 'origin']);
+  if (!tryGit(root, ['rev-parse', '--verify', '-q', `origin/${branch}`])) return false;
+  git(root, ['branch', '-q', '--set-upstream-to', `origin/${branch}`]);
+  return true;
+}
+
+export function sync(root, message = 'larp sync') {
+  if (!isRepo(root)) throw new Error(`${root} is not a git repository. Run git init and add a private remote, then larp sync.`);
+  const paths = TRACKED.filter((p) => existsSync(join(root, p)));
+  git(root, ['add', '-A', '--', ...paths]);
+  const committed = tryGit(root, ['diff', '--cached', '--quiet']) === null;
+  if (committed) git(root, ['commit', '-q', '-m', message]);
+  if (!remoteOf(root)) return { committed, pulled: false, pushed: false, remote: null };
+  const pulled = track(root) && pull(root);
+  git(root, ['push', '-q', '-u', 'origin', 'HEAD']);
+  return { committed, pulled, pushed: true, remote: remoteOf(root) };
+}
+
+function stale(root) {
+  const p = join(root, '.larp', 'last-pull');
+  return !existsSync(p) || Date.now() - statSync(p).mtimeMs > PULL_EVERY_MS;
+}
+
+export async function withSync(book, cmd, args, run, reindex) {
+  const auto = book?.config?.sync?.auto && isRepo(book.root) && remoteOf(book.root);
+  if (!auto) return run();
+  if ((READS.has(cmd) || WRITES.has(cmd)) && stale(book.root)) {
+    try { if (pull(book.root)) await reindex(); } catch (e) { note(`could not pull: ${e.message}`); }
+  }
+  const result = await run();
+  if (WRITES.has(cmd)) {
+    try { sync(book.root, `larp ${cmd}${args.length ? `: ${args.join(' ').slice(0, 72)}` : ''}`); } catch (e) { note(`saved locally, but sync failed: ${e.message}`); }
+  }
+  return result;
+}

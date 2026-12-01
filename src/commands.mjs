@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { parseAtom, parseHeader, PACKS_DIR, KINDS, LINK_TYPES, FORCES, BASES, ROLES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, writeRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
 import { importRules } from './import.mjs';
 import { renderView } from './view.mjs';
+import { sync as syncBook, isRepo, remoteOf } from './sync.mjs';
+import { hostname } from 'node:os';
 import { concepts, conceptsIn, tagAtoms, buildIndex, score, queryTerms, tokens } from './search.mjs';
 
 const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), '..', 'templates');
@@ -211,7 +213,7 @@ export const commands = {
     const d = today(), slug = slugify(title);
     mkdirSync(join(home.root, 'atoms/cases'), { recursive: true });
     const path = join(home.root, 'atoms/cases', `${d}-${slug}.md`);
-    writeFileSync(path, serialise({ id: `case.${d}-${slug}`, kind: 'case', title, status: 'approved', since: d, keywords: opts.verdict ? [opts.verdict] : [], projects: opts.project ? [opts.project] : [], links: { example_of: opts.law ? [opts.law] : [] },
+    writeFileSync(path, serialise({ id: `case.${d}-${slug}`, kind: 'case', title, status: 'approved', since: d, by: opts.machine || home.config.machine || hostname(), keywords: opts.verdict ? [opts.verdict] : [], projects: opts.project ? [opts.project] : [], links: { example_of: opts.law ? [opts.law] : [] },
       body: `## Shown\n\n${opts.shown || ''}\n\n## Verdict\n\n> ${opts.said}\n\n## Change\n\n## Lesson\n` }));
     console.log(path);
     console.log(opts.law ? 'Linked. Run `larp index` to strengthen the law.' : 'No law linked. If another case says the same thing, draft a law with `larp new law`.');
@@ -357,7 +359,7 @@ export const commands = {
     const { home, byId } = homeOnly(opts);
     const [id, field, ...value] = args;
     const v = value.join(' ');
-    const FIELDS = ['title', 'status', 'force', 'scope', 'basis', 'domain', 'since', 'confidence', 'keywords', 'projects', 'sources'];
+    const FIELDS = ['title', 'body', 'status', 'force', 'scope', 'basis', 'domain', 'since', 'confidence', 'keywords', 'projects', 'sources'];
     if (!id || !FIELDS.includes(field) || !v) throw new Error(`usage: larp set <id> <${FIELDS.join('|')}> <value>  (lists: comma-separated)`);
     const a = need(byId, id);
     if (field === 'status' && !['draft', 'approved', 'retired'].includes(v)) throw new Error('status must be draft|approved|retired');
@@ -365,9 +367,9 @@ export const commands = {
     if (field === 'basis' && !BASES.includes(v)) throw new Error(`basis must be ${BASES.join('|')}`);
     if (field === 'scope' && !scopeOk(v, home)) throw new Error(`scope must be universal, project:<Name>, or ${Object.keys(media(home)).join('|')}`);
     if (field === 'confidence' && !['high', 'medium', 'low'].includes(v)) throw new Error('confidence must be high|medium|low');
-    a[field] = ['keywords', 'projects', 'sources'].includes(field) ? v.split(',').map((x) => x.trim()).filter(Boolean) : v;
+    a[field] = ['keywords', 'projects', 'sources'].includes(field) ? v.split(',').map((x) => x.trim()).filter(Boolean) : field === 'body' ? v.trim() : v;
     save(a);
-    console.log(`${id}: ${field} = ${Array.isArray(a[field]) ? a[field].join(', ') : a[field]}`);
+    console.log(field === 'body' ? `${id}: body updated` : `${id}: ${field} = ${Array.isArray(a[field]) ? a[field].join(', ') : a[field]}`);
   },
 
   link(args, opts) {
@@ -573,6 +575,15 @@ export const commands = {
     console.log(`\nAbsorbed ${n} draft laws into ${domain}, linked to ${refId}. Possible clashes are marked as contradictions so \`larp review\` shows them; overlaps are linked as related.\nNext: \`larp review\`, approve what you agree with (set basis to taste when you adopt it), retire the rest, then \`larp index\`.`);
   },
 
+  sync(args, opts) {
+    const { home } = homeOnly(opts);
+    const r = syncBook(home.root, args.length ? args.join(' ') : 'larp sync');
+    if (!r.remote) return console.log(`${r.committed ? 'Committed your changes. ' : 'Nothing new to commit. '}This book has no remote yet: add a private one with git remote add origin <url>, then run larp sync again.`);
+    console.log(`${r.committed ? 'Committed, ' : ''}${r.pulled ? 'pulled new work, ' : 'up to date, '}pushed to ${r.remote}.`);
+    if (r.pulled) commands.index([], opts);
+    if (!home.config.sync?.auto) console.log('Tip: set "sync": { "auto": true } in larp.json to do this after every change.');
+  },
+
   stats(args, opts) {
     const { books, atoms } = open(opts);
     for (const b of books) {
@@ -656,17 +667,20 @@ Review
   larp review                 go through drafts one by one (in a terminal), or list what is waiting (--list)
   larp approve 1 3            approve by number from the last review (ids work too)
   larp retire 2 [--reason "…"]
-  larp set <id> <field> <value>         title|status|force|scope|basis|domain|since|confidence|keywords|projects|sources
+  larp set <id> <field> <value>         title|body|status|force|scope|basis|domain|since|confidence|keywords|projects|sources
   larp link <id> <type> <id>…           derived_from|example_of|related|supersedes|superseded_by|amends|exception_to|contradicts
   larp unlink <id> <type> <id>…         larp supersede <old> <new>
   larp distill [--write] [--domain d]   group unlinked cases; find their law or draft one
   larp distill --all                    find laws whose cases say the same thing
 Maintain
-  larp view                   rebuild views/ and print the path of book.html, a page to browse the book
+  larp view                   open your book in the browser to browse, approve and resolve (--file: just build views/book.html)
   larp index                  tag atoms, link cases to laws, rebuild views/
   larp check                  broken links, duplicates, contradictions, leaked project facts
   larp eval                   search recall on evals/queries.json
   larp stats
+Sync and serve
+  larp sync                   commit, pull and push the book (auto with "sync": {"auto": true} in larp.json)
+  larp serve [--port 7337] [--host 127.0.0.1] [--token T] [--owner-token O]   MCP over HTTP at /mcp and the book page at /; the owner token also allows approving
 Agents without a shell
   larp mcp --book <path>      MCP server over stdio (read, capture, draft; approving stays with the owner)
 Books

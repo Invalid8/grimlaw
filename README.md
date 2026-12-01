@@ -71,7 +71,7 @@ larp link <id> related <id> # also: unlink, supersede <old> <new>; pairs are mir
 larp distill [--write]     # group cases that say the same thing; find their law or draft one
 larp distill --all         # find laws that say the same thing
 
-larp view                  # a page to browse your grimoire (views/book.html)
+larp view                  # open your grimoire in the browser: browse it, approve drafts, settle contradictions
 larp index                 # tag atoms, link cases to laws, rebuild views/ (INDEX.md, laws.md, graph.json)
 larp check                 # broken links, duplicates, contradictions, project facts leaking into universal laws
 larp eval                  # search recall against your exam
@@ -107,6 +107,34 @@ larp books add ~/packs/motion --as pack
 
 Your personal book outranks your team's, and your team's outranks packs. Briefs label anything that comes from a team book or pack. Writes always go to the book you're standing in (or `--book <path>`).
 
+## One book on every machine
+
+If your agents work on more than one machine (your laptop and a VPS, say), keep the book in a private git repo and let larp sync it:
+
+```sh
+cd ~/my-book
+git remote add origin git@github.com:you/my-book.git   # private
+larp sync                                              # commit, pull, push
+```
+
+Set `"sync": { "auto": true }` in `larp.json` and larp syncs for you: it pulls before reading (at most once a minute), and commits and pushes after every capture, approval or link. Each machine keeps a full copy, so the book still works offline. Clashes are rare, because every idea is its own file. When one does happen, larp names the file and keeps your work. `views/` is not committed, because each machine builds its own.
+
+Every capture records which machine it came from: the hostname, or `--machine vps` if you want a name of your own.
+
+For agents and devices that can't run commands, such as a chat app or your phone, run one server on the VPS:
+
+```sh
+LARP_TOKEN=$(openssl rand -hex 24) larp serve --book ~/my-book --port 7337
+```
+
+It speaks MCP over HTTP at `/mcp`, with the token as a Bearer header, and shows the book at `/?token=…`. Agents with the token can read, capture and draft, but only you approve: add `--owner-token` (or `LARP_OWNER_TOKEN`) and open `/?owner=…` once on your phone to decide from there. It listens on 127.0.0.1 unless you pass `--host` and a token, so put it behind a proxy that adds HTTPS, such as Caddy:
+
+```
+larp.example.com {
+  reverse_proxy 127.0.0.1:7337
+}
+```
+
 ## Example
 
 `examples/demo-book` is a small fictional book (Ada, and her app Orbit). Try:
@@ -117,7 +145,7 @@ larp brief --book examples/demo-book "onboarding transitions for a mobile app"
 
 ## Design choices
 
-- **Plain files, no lock-in.** Markdown with a small header, versioned in git, readable in any editor or Obsidian. No database or server.
+- **Plain files, no lock-in.** Markdown with a small header, versioned in git, readable in any editor or Obsidian. No database. A server only if you want one.
 - **No dependencies.** Node 18 or later.
 - **Search you can measure.** BM25 ranking widened through your nerves and boosted along links, with an exam to measure it. Small personal corpora don't need embeddings to work well. They can be added later without changing the files.
 - **Your words are the source.** Cases keep exact quotes, and laws carry the reasoning behind them, so an agent learns *why*, not just *what*.

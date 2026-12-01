@@ -1,7 +1,9 @@
 import { createInterface } from 'node:readline';
 import { writeFileSync } from 'node:fs';
 import { commands } from './commands.mjs';
-import { parseAtom, serialise } from './book.mjs';
+import { resolve } from 'node:path';
+import { parseAtom, serialise, findBookRoot, openBook } from './book.mjs';
+import { withSync } from './sync.mjs';
 
 // MCP over stdio: newline-delimited JSON-RPC. Agents can read, capture and draft; approving,
 // retiring and superseding stay with the owner, so those are deliberately not exposed.
@@ -16,16 +18,28 @@ const TOOLS = [
   { name: 'larp_distill', description: 'Group cases that say the same thing and find or draft their law; with all=true, find laws that say the same thing.', inputSchema: { type: 'object', properties: { all: { type: 'boolean' } } } },
 ];
 
-async function run(fn) {
+const TOOL_CMD = { larp_brief: 'brief', larp_find: 'find', larp_show: 'show', larp_capture: 'capture', larp_draft_law: 'new', larp_link: 'link', larp_review: 'review', larp_distill: 'distill' };
+function homeBook(opts) {
+  const root = opts.book ? resolve(opts.book) : findBookRoot();
+  return root ? openBook(root) : null;
+}
+
+export async function run(fn) {
   const out = [], log = console.log, err = console.error, code = process.exitCode;
   console.log = (...a) => out.push(a.join(' '));
   console.error = (...a) => out.push(a.join(' '));
-  try { await fn(); return { text: out.join('\n'), isError: false }; }
+  process.exitCode = 0;
+  try { await fn(); return { text: out.join('\n'), isError: !!process.exitCode }; }
   catch (e) { return { text: [...out, e.message].join('\n'), isError: true }; }
   finally { console.log = log; console.error = err; process.exitCode = code; }
 }
 
 function call(name, a, base) {
+  const book = homeBook(base);
+  return withSync(book, TOOL_CMD[name] || '', [], () => dispatch(name, a, base), () => run(() => commands.index([], base)));
+}
+
+function dispatch(name, a, base) {
   const o = { ...base };
   switch (name) {
     case 'larp_brief': return run(() => commands.brief([a.task], { ...o, chars: a.chars }));
@@ -50,6 +64,22 @@ function call(name, a, base) {
   }
 }
 
+const INSTRUCTIONS = 'larp is the owner\'s skill book. Call larp_brief before any task it covers and follow it; check your work against its lenses before showing it; when the owner praises or rejects something, call larp_capture with their exact words.';
+
+export async function handle(msg, opts) {
+  const { id, method, params = {} } = msg || {};
+  if (id === undefined) return null;
+  const ok = (result) => ({ jsonrpc: '2.0', id, result });
+  if (method === 'initialize') return ok({ protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'larp', version: '0.1.0' }, instructions: INSTRUCTIONS });
+  if (method === 'ping') return ok({});
+  if (method === 'tools/list') return ok({ tools: TOOLS });
+  if (method === 'tools/call') {
+    const r = await call(params.name, params.arguments || {}, { book: opts.book });
+    return ok({ content: [{ type: 'text', text: r.text || '(no output)' }], isError: r.isError });
+  }
+  return { jsonrpc: '2.0', id, error: { code: -32601, message: `method not found: ${method}` } };
+}
+
 export function serve(opts) {
   const send = (msg) => process.stdout.write(JSON.stringify(msg) + '\n');
   const rl = createInterface({ input: process.stdin });
@@ -57,16 +87,7 @@ export function serve(opts) {
     if (!line.trim()) return;
     let msg;
     try { msg = JSON.parse(line); } catch { return send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
-    const { id, method, params = {} } = msg;
-    if (id === undefined) return;
-    const reply = (result) => send({ jsonrpc: '2.0', id, result });
-    if (method === 'initialize') return reply({ protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'larp', version: '0.1.0' }, instructions: 'larp is the owner\'s skill book. Call larp_brief before any task it covers and follow it; check your work against its lenses before showing it; when the owner praises or rejects something, call larp_capture with their exact words.' });
-    if (method === 'ping') return reply({});
-    if (method === 'tools/list') return reply({ tools: TOOLS });
-    if (method === 'tools/call') {
-      const r = await call(params.name, params.arguments || {}, { book: opts.book });
-      return reply({ content: [{ type: 'text', text: r.text || '(no output)' }], isError: r.isError });
-    }
-    send({ jsonrpc: '2.0', id, error: { code: -32601, message: `method not found: ${method}` } });
+    const reply = await handle(msg, opts);
+    if (reply) send(reply);
   });
 }

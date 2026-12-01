@@ -53,6 +53,13 @@ test('retire keeps the atom and records why', () => {
   assert.match(t, /## Retired \d{4}-\d\d-\d\d\n\nReplaced by calm-not-springy/);
 });
 
+test('set body rewrites the text and keeps the header', () => {
+  assert.match(larp('set', 'motion.celebrations-bounce', 'body', 'Celebrations bounce once.\n\nOnly for real wins.'), /body updated/);
+  const t = read('atoms/laws/motion/celebrations-bounce.md');
+  assert.match(t, /id: motion\.celebrations-bounce/);
+  assert.match(t, /---\n\nCelebrations bounce once\.\n\nOnly for real wins\.\n$/);
+});
+
 test('distill groups unlinked cases and drafts a law with their quotes', () => {
   larp('capture', '--said', 'the sheet bounces like a toy', '--shown', 'filter sheet sliding up with a spring overshoot', 'Filter sheet spring');
   larp('capture', '--said', 'too bouncy, it should just settle', '--shown', 'toast arriving with a spring overshoot', 'Toast spring');
