@@ -2,7 +2,7 @@
 import { commands, HELP } from '../src/commands.mjs';
 
 const VALUE_FLAGS = new Set(['book', 'kind', 'n', 'chars', 'domain', 'force', 'scope', 'basis', 'said', 'shown', 'verdict', 'project', 'law', 'owner', 'name', 'as', 'reason', 'threshold']);
-const BOOL_FLAGS = new Set(['write', 'all']);
+const BOOL_FLAGS = new Set(['write', 'all', 'approve']);
 const [cmd, ...rest] = process.argv.slice(2);
 const args = [], opts = {};
 for (let i = 0; i < rest.length; i++) {
@@ -11,13 +11,17 @@ for (let i = 0; i < rest.length; i++) {
   else if (m && BOOL_FLAGS.has(m[1])) opts[m[1]] = true;
   else args.push(rest[i]);
 }
-if (!cmd || cmd === 'help' || cmd === '--help' || !commands[cmd]) {
+if (cmd === 'mcp') {
+  const { serve } = await import('../src/mcp.mjs');
+  serve(opts);
+} else if (!cmd || cmd === 'help' || cmd === '--help' || !commands[cmd]) {
   console.log(HELP);
   process.exit(cmd && !['help', '--help'].includes(cmd) ? 1 : 0);
-}
-try {
-  await commands[cmd](args, opts);
-} catch (e) {
-  console.error(`larp ${cmd}: ${e.message}`);
-  process.exit(1);
+} else {
+  try {
+    await commands[cmd](args, opts);
+  } catch (e) {
+    console.error(`larp ${cmd}: ${e.message}`);
+    process.exit(1);
+  }
 }

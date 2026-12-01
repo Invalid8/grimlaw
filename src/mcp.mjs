@@ -1,0 +1,72 @@
+import { createInterface } from 'node:readline';
+import { writeFileSync } from 'node:fs';
+import { commands } from './commands.mjs';
+import { parseAtom, serialise } from './book.mjs';
+
+// MCP over stdio: newline-delimited JSON-RPC. Agents can read, capture and draft; approving,
+// retiring and superseding stay with the owner, so those are deliberately not exposed.
+const TOOLS = [
+  { name: 'larp_brief', description: 'Read this before starting any task the book covers. Returns the laws to follow (with strength badges), the lenses to check your work against before showing it, the closest past cases and relevant research.', inputSchema: { type: 'object', properties: { task: { type: 'string', description: 'The task in plain words' }, chars: { type: 'number', description: 'Size budget, default 7000' } }, required: ['task'] } },
+  { name: 'larp_find', description: 'Search the book.', inputSchema: { type: 'object', properties: { query: { type: 'string' }, kind: { type: 'string', enum: ['law', 'case', 'lens', 'knowledge', 'reference'] }, n: { type: 'number' } }, required: ['query'] } },
+  { name: 'larp_show', description: 'Read atoms in full by id.', inputSchema: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } } }, required: ['ids'] } },
+  { name: 'larp_capture', description: "Record a moment the owner praised or rejected something, in their exact words. Do this the same day it happens. Link it to the law it supports when one exists.", inputSchema: { type: 'object', properties: { said: { type: 'string', description: "The owner's exact words" }, shown: { type: 'string', description: 'What they were looking at' }, title: { type: 'string' }, verdict: { type: 'string', enum: ['praise', 'reject'] }, project: { type: 'string' }, law: { type: 'string', description: 'Id of the law this case supports' } }, required: ['said', 'shown', 'title'] } },
+  { name: 'larp_draft_law', description: 'Draft a new law when no existing law covers a case. It stays a draft until the owner approves it.', inputSchema: { type: 'object', properties: { title: { type: 'string' }, domain: { type: 'string' }, rule: { type: 'string', description: 'The rule in one or two sentences, then what was rejected, what won and why' }, force: { type: 'string', enum: ['never', 'always', 'default', 'maybe', 'spec'] }, scope: { type: 'string', description: 'universal, a medium from larp.json, or project:<Name>' }, basis: { type: 'string', enum: ['taste', 'consensus', 'both'] }, derived_from: { type: 'array', items: { type: 'string' }, description: 'Case or knowledge ids it comes from' } }, required: ['title', 'domain', 'rule', 'force', 'scope', 'basis'] } },
+  { name: 'larp_link', description: 'Link atoms. Pairs (example_of/derived_from, supersedes/superseded_by, related, contradicts) are mirrored automatically.', inputSchema: { type: 'object', properties: { from: { type: 'string' }, type: { type: 'string', enum: ['derived_from', 'example_of', 'related', 'amends', 'exception_to', 'contradicts'] }, to: { type: 'array', items: { type: 'string' } } }, required: ['from', 'type', 'to'] } },
+  { name: 'larp_review', description: 'What is waiting for the owner: draft laws, cases not linked to a law, contradictions.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'larp_distill', description: 'Group cases that say the same thing and find or draft their law; with all=true, find laws that say the same thing.', inputSchema: { type: 'object', properties: { all: { type: 'boolean' } } } },
+];
+
+async function run(fn) {
+  const out = [], log = console.log, err = console.error, code = process.exitCode;
+  console.log = (...a) => out.push(a.join(' '));
+  console.error = (...a) => out.push(a.join(' '));
+  try { await fn(); return { text: out.join('\n'), isError: false }; }
+  catch (e) { return { text: [...out, e.message].join('\n'), isError: true }; }
+  finally { console.log = log; console.error = err; process.exitCode = code; }
+}
+
+function call(name, a, base) {
+  const o = { ...base };
+  switch (name) {
+    case 'larp_brief': return run(() => commands.brief([a.task], { ...o, chars: a.chars }));
+    case 'larp_find': return run(() => commands.find([a.query], { ...o, kind: a.kind, n: a.n }));
+    case 'larp_show': return run(() => commands.show(a.ids, o));
+    case 'larp_capture': return run(() => commands.capture([a.title], { ...o, said: a.said, shown: a.shown, verdict: a.verdict, project: a.project, law: a.law }));
+    case 'larp_draft_law': return run(() => {
+      let path = '';
+      const log = console.log;
+      console.log = (p) => { path = p; };
+      try { commands.new(['law', a.title], { ...o, domain: a.domain, force: a.force, scope: a.scope, basis: a.basis }); } finally { console.log = log; }
+      const atom = parseAtom(path);
+      atom.body = a.rule;
+      atom.links.derived_from = a.derived_from || [];
+      writeFileSync(path, serialise(atom));
+      console.log(`Drafted ${atom.id} (${path}). It stays a draft until the owner approves it.`);
+    });
+    case 'larp_link': return run(() => commands.link([a.from, a.type, ...a.to], o));
+    case 'larp_review': return run(() => commands.review([], o));
+    case 'larp_distill': return run(() => commands.distill([], { ...o, all: a.all ? true : undefined }));
+    default: return Promise.resolve({ text: `unknown tool ${name}`, isError: true });
+  }
+}
+
+export function serve(opts) {
+  const send = (msg) => process.stdout.write(JSON.stringify(msg) + '\n');
+  const rl = createInterface({ input: process.stdin });
+  rl.on('line', async (line) => {
+    if (!line.trim()) return;
+    let msg;
+    try { msg = JSON.parse(line); } catch { return send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
+    const { id, method, params = {} } = msg;
+    if (id === undefined) return;
+    const reply = (result) => send({ jsonrpc: '2.0', id, result });
+    if (method === 'initialize') return reply({ protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'larp', version: '0.1.0' }, instructions: 'larp is the owner\'s skill book. Call larp_brief before any task it covers and follow it; check your work against its lenses before showing it; when the owner praises or rejects something, call larp_capture with their exact words.' });
+    if (method === 'ping') return reply({});
+    if (method === 'tools/list') return reply({ tools: TOOLS });
+    if (method === 'tools/call') {
+      const r = await call(params.name, params.arguments || {}, { book: opts.book });
+      return reply({ content: [{ type: 'text', text: r.text || '(no output)' }], isError: r.isError });
+    }
+    send({ jsonrpc: '2.0', id, error: { code: -32601, message: `method not found: ${method}` } });
+  });
+}

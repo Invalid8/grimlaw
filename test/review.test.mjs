@@ -72,3 +72,19 @@ test('distill --all finds laws that say the same thing', () => {
   writeFileSync(p, readFileSync(p, 'utf8').replace(/The rule in one or two sentences\..*/s, 'Sheets and toasts slide in with ease-out and no overshoot; no bounce unless something lands.\n'));
   assert.match(larp('distill', '--all'), /motion\.no-springy-sheets[\s\S]*motion\.calm-not-springy|motion\.calm-not-springy[\s\S]*motion\.no-springy-sheets/);
 });
+
+test('import turns a rules file into draft laws and cases', () => {
+  const rules = join(home, 'CLAUDE.md');
+  writeFileSync(rules, [
+    '# My rules', '', 'Intro paragraph that is not a rule and should be skipped.', '',
+    '## Motion', '', '1. **Fluid over fady.** Things move into place. (Orbit welcome, 2 Mar 2026: "it blinks instead of moving")',
+    '2. Never animate a list of choices in; they simply appear.', '',
+    '## Words', '', '- **Short and plain.** No eyebrow labels.',
+  ].join('\n'));
+  assert.match(larp('import', rules), /3 laws and 1 cases found/);
+  assert.match(larp('import', rules, '--write'), /Wrote 3 laws \(draft\) and 1 cases/);
+  const t = readFileSync(join(book, 'atoms/laws/motion/never-animate-a-list-of-choices-in-they.md'), 'utf8');
+  assert.match(t, /force: never/);
+  assert.match(t, /status: draft/);
+  assert.ok(readdirSync(join(book, 'atoms/cases')).some((f) => f.startsWith('2026-03-02-orbit-welcome')));
+});

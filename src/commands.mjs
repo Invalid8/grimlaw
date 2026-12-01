@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, readdirSync
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KINDS, LINK_TYPES, FORCES, BASES, ROLES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, writeRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
+import { importRules } from './import.mjs';
 import { concepts, conceptsIn, tagAtoms, buildIndex, score, queryTerms, tokens } from './search.mjs';
 
 const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), '..', 'templates');
@@ -397,6 +398,38 @@ export const commands = {
     if (!shown) console.log('Nothing to distill.');
   },
 
+  import(args, opts) {
+    const [file] = args;
+    if (!file) throw new Error('usage: larp import <rules.md> [--domain d] [--write] [--approve]   (CLAUDE.md, AGENTS.md, .cursorrules or any markdown list of rules)');
+    const { home, byId } = homeOnly(opts);
+    const { laws, cases } = importRules(resolve(file), { domain: opts.domain });
+    const byDomain = {};
+    for (const l of laws) byDomain[l.domain] = (byDomain[l.domain] || 0) + 1;
+    console.log(`${laws.length} laws and ${cases.length} cases found in ${file}`);
+    for (const [d, n] of Object.entries(byDomain)) console.log(`  ${d.padEnd(28)} ${n}`);
+    if (opts.write === undefined) return console.log('\nNothing written. Run again with --write to add them as drafts (--approve if these are your own rules and you have read them).');
+    const used = new Set(byId.keys());
+    const unique = (id) => { let x = id; for (let k = 2; used.has(x); k++) x = `${id}-${k}`; used.add(x); return x; };
+    const status = opts.approve !== undefined ? 'approved' : 'draft';
+    let nl = 0, nc = 0;
+    for (const l of laws) {
+      const id = unique(`${l.domain}.${slugify(l.title)}`);
+      const law = { id, kind: 'law', title: l.title, domain: l.domain, status, since: l.since, keywords: ['imported'], projects: [], force: l.force, scope: 'universal', basis: 'taste', links: { derived_from: [] }, body: l.body };
+      for (const c of l.cases) {
+        const cid = unique(`case.${c.date}-${slugify(c.context)}`);
+        mkdirSync(join(home.root, 'atoms/cases'), { recursive: true });
+        writeFileSync(join(home.root, 'atoms/cases', `${cid.slice(5)}.md`), serialise({ id: cid, kind: 'case', title: `${c.context}: ${l.title}`, status: 'approved', since: c.date, keywords: [], projects: [], links: { example_of: [id] },
+          body: `## Shown\n\n${c.shown}.\n\n## Verdict\n\n${c.quotes.map((q) => `> ${q}`).join('\n>\n')}\n\n## Lesson\n\nSee ${id}.` }));
+        law.links.derived_from.push(cid); nc++;
+      }
+      const dir = join(home.root, 'atoms/laws', l.domain);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `${id.slice(l.domain.length + 1)}.md`), serialise(law));
+      nl++;
+    }
+    console.log(`\nWrote ${nl} laws (${status}) and ${nc} cases.\nForce is guessed from wording and every scope starts as universal, so go through them: \`larp review\`, \`larp set <id> force|scope|basis <value>\`, then \`larp distill --all\` for duplicates and \`larp index\`.`);
+  },
+
   stats(args, opts) {
     const { books, atoms } = open(opts);
     for (const b of books) {
@@ -453,6 +486,8 @@ Read
 Grow
   larp capture --said "…" --shown "…" [--verdict praise|reject] [--project P] [--law id] <title>
   larp new <kind> [--domain d] [--force f --scope s --basis b] <title>
+Start
+  larp import <rules.md> [--domain d] [--write] [--approve]   turn CLAUDE.md, AGENTS.md or .cursorrules into a book
 Review
   larp review                 drafts to approve, unlinked cases, contradictions
   larp approve <id>…          larp retire <id> [--reason "…"]
@@ -466,6 +501,8 @@ Maintain
   larp check                  broken links, duplicates, contradictions, leaked project facts
   larp eval                   search recall on evals/queries.json
   larp stats
+Agents without a shell
+  larp mcp --book <path>      MCP server over stdio (read, capture, draft; approving stays with the owner)
 Books
   larp init [dir] [--owner Name] [--as personal|team|pack]
   larp books [add <path> --as personal|team|pack | remove <path>]
