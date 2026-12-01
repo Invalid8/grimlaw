@@ -36,6 +36,12 @@ test('new, capture and index link a case to its law', () => {
   assert.match(readFileSync(join(ada, 'views', 'laws.md'), 'utf8'), /\[ALWAYS\] \*\*Fluid over fady\.\*\*/);
 });
 
+test('an unlinked capture points to the closest law with a ready link line', () => {
+  const out = larp(ada, 'capture', '--said', 'the steps just crossfade', '--shown', 'onboarding buttons fading between steps', 'Onboarding steps');
+  assert.match(out, /closest laws[\s\S]*motion\.fluid-over-fady/);
+  assert.match(out, /larp link case\.\d{4}-\d\d-\d\d-onboarding-steps example_of <law id>/);
+});
+
 test('find widens through nerves', () => {
   assert.match(larp(ada, 'find', 'opacity transition'), /motion\.fluid-over-fady/);
 });
@@ -63,11 +69,12 @@ test('eval reports recall', () => {
 });
 
 test('every command explains itself when used wrongly', () => {
+  const cases = readdirSync(join(ada, 'atoms', 'cases')).length;
   assert.match(fails(home, 'new', 'law'), /inside a book/);
   assert.match(fails(ada, 'new', 'law'), /usage: larp new/);
   assert.match(fails(home, 'brief'), /usage: larp brief/);
   assert.match(larp(home, 'help'), /larp brief "<task>"/);
-  assert.ok(readdirSync(join(ada, 'atoms', 'cases')).length === 1);
+  assert.equal(readdirSync(join(ada, 'atoms', 'cases')).length, cases);
 });
 
 test('books add clones a git book as a pack, and update pulls it', () => {

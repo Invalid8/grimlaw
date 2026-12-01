@@ -207,7 +207,7 @@ export const commands = {
   },
 
   capture(args, opts) {
-    const { home } = homeOnly(opts);
+    const { home, atoms, byId, C } = homeOnly(opts);
     const title = args.join(' ');
     if (!opts.said || !title) throw new Error('usage: larp capture --said "their exact words" --shown "what they were looking at" [--verdict praise|reject] [--project P] [--law id] <short title>');
     const d = today(), slug = slugify(title);
@@ -216,7 +216,13 @@ export const commands = {
     writeFileSync(path, serialise({ id: `case.${d}-${slug}`, kind: 'case', title, status: 'approved', since: d, by: opts.machine || home.config.machine || hostname(), keywords: opts.verdict ? [opts.verdict] : [], projects: opts.project ? [opts.project] : [], links: { example_of: opts.law ? [opts.law] : [] },
       body: `## Shown\n\n${opts.shown || ''}\n\n## Verdict\n\n> ${opts.said}\n\n## Change\n\n## Lesson\n` }));
     console.log(path);
-    console.log(opts.law ? 'Linked. Run `larp index` to strengthen the law.' : 'No law linked. If another case says the same thing, draft a law with `larp new law`.');
+    if (opts.law) return console.log('Linked. Run `larp index` to strengthen the law.');
+    const laws = atoms.filter((a) => a.kind === 'law' && a.status !== 'retired' && !a.links.superseded_by.length);
+    const hits = score(buildIndex(laws), queryTerms(`${title} ${opts.said} ${opts.shown || ''}`, C), byId).slice(0, 3);
+    if (!hits.length) return console.log('No law is close to this. When another case says the same thing, `larp distill --write` drafts one.');
+    console.log('\nNot linked yet. The closest laws, if one says the same thing:');
+    hits.forEach((r, i) => console.log(`  ${i + 1}. ${short(r.a)}\n     ${firstSentence(r.a.body)}`));
+    console.log(`\nLink the one that does: larp link case.${d}-${slug} example_of <law id>. If none does, leave it; \`larp distill\` finds its law once another case says the same.`);
   },
 
   index(args, opts) {

@@ -29,12 +29,12 @@ A narrow law that overrides a general one links to it with `exception_to`; a new
 Do this the same day.
 
 1. Capture the case in their exact words: `larp capture --said "exact words" --shown "what they were looking at" --verdict praise|reject --project <Project> [--law <id>] <short title>`. Then fill in `## Change` and `## Lesson` in the new file.
-2. If an existing law already says it (`larp find`), pass `--law <id>`, or later `larp link <case> example_of <law>`, so the case strengthens that law.
+2. If an existing law already says it, pass `--law <id>`. Without one, `larp capture` lists the closest laws: if one says the same thing, run the `larp link` line it prints, so the case strengthens that law.
 3. If no law fits, run `larp distill`. It groups cases that say the same thing, points to a law that already covers them, or with `--write` drafts a new law from their quotes. Write the rule into the draft and set its labels (`larp set <id> force|scope|basis <value>`). A law written by an agent stays `draft` until {{owner}} agrees. Show them the rule in plain words and ask; when they say yes, run `larp approve <id>` yourself.
 4. Keep project facts (a product's colours, fonts, components) in a `spec` law scoped to that project. Never put them in a universal law; `larp check` warns when it sees one.
 5. When taste changes: `larp supersede <old> <new>`. To drop a law: `larp retire <id> --reason "…"`. Never delete an atom, and never hand-edit headers when a command can do it (`larp set`, `larp link`, `larp unlink`).
 6. Now and then run `larp distill --all` to find laws that say the same thing, and link or merge them with {{owner}}.
-7. Run `larp index`, `larp check` and `larp eval`, then commit.
+7. Run `larp index`, `larp check` and `larp eval`. If `larp.json` has `"sync": { "auto": true }`, larp commits and pushes for you; otherwise run `larp sync`.
 
 ## When you learn something from research
 
