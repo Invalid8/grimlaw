@@ -1,18 +1,40 @@
 # larp
 
-**Learned Agent Reasoning Patterns.** A skill book of how *you* judge work, which any AI agent can search, follow and add to.
+**Learned Agent Reasoning Patterns. A grimoire for developers.**
 
-Agents can follow rules, but they don't know your taste. You end up telling them the same things over and over: "too fady", "that's generic", "align it on the letters, not the box". A rules file grows into a wall of text nobody reads, project details leak into everything, and when your taste changes, the old rule is still there. larp keeps your judgement as small linked files that an agent reads *before* it starts, checks its work against *before* it shows you, and adds to *when* you react.
+In Black Clover every mage owns a grimoire: a book of spells that is theirs alone. Nobody hands them their spells. A new one appears after training or hardship, and it usually grows out of the magic they already have.
+
+larp is that book, for you and the agents you work with.
+
+## Why
+
+You end up repeating yourself to agents. Every new project, you introduce yourself again: what you mean by "clean", why that animation feels wrong, which rules are absolute, which are only maybes, and which are hard nos.
+
+A markdown file helps until it hits a breaking point. After twelve months, a rules file is too big for an agent to pull the one thing it needs from. Absolute decisions sit beside maybes and one-off project choices with nothing telling them apart. It keeps growing, and finding the right rule gets harder whatever search you use.
+
+Skills give you abilities you don't have, and that's useful. But they're someone else's spells. You outgrow them, you end up removing them because they cap your own creativity, and when everyone casts the same spells, builds start to look alike.
+
+A grimoire is different. It's yours, written from your own judgement. It grows when you hit something new, and what you've outgrown stops being in charge.
+
+## How it grows
+
+- **Trials become spells.** Every time you praise or reject something, an agent records the moment in your exact words (a **case**). When several cases say the same thing, larp drafts the **law** they add up to, and you decide whether it goes in the book.
+- **New spells extend old ones.** A law can amend an older one, be the exception to a general rule, or replace one you've outgrown. Nothing is deleted, so the book remembers how your judgement changed.
+- **Every spell knows its strength.** Each law is marked `never`, `always`, `default`, `maybe`, or `spec` (one project's decision), and says where it applies. A maybe can bend, a never can't, and one project's colours stay in that project.
+- **Agents read it before they work, and check against it before they show you.**
+
+larp isn't another LLM wrapper. It's a bridge: plain files plus a small engine between you and any agent (Claude Code, Codex, Cursor, Gemini, or anything that can run a command or speak MCP), so your judgement travels with you from project to project.
 
 ```sh
 npm i -g @larp/cli
-larp init ~/my-book --owner Ada        # start your book
+larp init ~/grimoire --owner Ada                     # open your grimoire
+larp import ~/.claude/CLAUDE.md --write              # or start from the rules file you already have
 larp brief "design the onboarding screens for a mobile app"
 ```
 
 ## What's in a book
 
-A book is a folder of plain markdown files (**atoms**), one idea each, with a short header that tools read. Five kinds:
+A book (your grimoire) is a folder of plain markdown files (**atoms**), one idea each, with a short header that tools read. Five kinds:
 
 | Kind | What it holds |
 |---|---|
@@ -44,18 +66,28 @@ larp show <id>
 larp capture --said "feels too fady" --shown "crossfade between steps" --verdict reject --law motion.fluid-over-fady "Onboarding buttons"
 larp new law --domain motion --force always --scope universal --basis taste "Fluid over fady"
 
+larp import CLAUDE.md --write   # start from an existing rules file
 larp review                # drafts waiting for you, unlinked cases, contradictions
 larp approve <id>          # also: larp retire <id> --reason "…", larp set <id> force always
 larp link <id> related <id> # also: unlink, supersede <old> <new>; pairs are mirrored for you
 larp distill [--write]     # group cases that say the same thing; find their law or draft one
 larp distill --all         # find laws that say the same thing
 
+larp view                  # a page to browse your grimoire (views/book.html)
 larp index                 # tag atoms, link cases to laws, rebuild views/ (INDEX.md, laws.md, graph.json)
 larp check                 # broken links, duplicates, contradictions, project facts leaking into universal laws
 larp eval                  # search recall against your exam
 ```
 
 ## Hooking up your agents
+
+Agents without a shell can use `larp mcp --book <path>`, an MCP server that can read, capture and draft. Approving, retiring and replacing laws stay with you.
+
+```json
+{ "mcpServers": { "larp": { "command": "npx", "args": ["-y", "@larp/cli", "mcp", "--book", "/path/to/grimoire"] } } }
+```
+
+Agents with a shell need nothing extra.
 
 `larp init` writes an `AGENTS.md` into the book that explains the whole loop to any agent: brief before work, check lenses before showing, capture cases when you react, draft laws for you to approve. Point your agent at it from your project or global instructions, for example in `CLAUDE.md`, `AGENTS.md` or Cursor rules:
 
@@ -94,8 +126,6 @@ larp brief --book examples/demo-book "onboarding transitions for a mobile app"
 
 ## Roadmap
 
-- An MCP server, for agents without a shell
-- A browsable HTML view of a book
 - Shareable packs
 
 MIT licensed.

@@ -9,7 +9,10 @@ export const BASES = ['taste', 'consensus', 'both'];
 export const ROLES = { personal: 1, team: .9, pack: .75 };
 export const KIND_DIR = { law: 'laws', case: 'cases', lens: 'lenses', knowledge: 'knowledge', reference: 'references' };
 
-const REGISTRY = join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'larp', 'books.json');
+const CONFIG_HOME = process.env.XDG_CONFIG_HOME || (process.platform === 'win32' ? process.env.APPDATA || join(homedir(), 'AppData', 'Roaming') : join(homedir(), '.config'));
+const DATA_HOME = process.env.XDG_DATA_HOME || (process.platform === 'win32' ? process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local') : join(homedir(), '.local', 'share'));
+const REGISTRY = join(CONFIG_HOME, 'larp', 'books.json');
+export const PACKS_DIR = join(DATA_HOME, 'larp', 'packs');
 
 export function readRegistry() {
   return existsSync(REGISTRY) ? JSON.parse(readFileSync(REGISTRY, 'utf8')) : { books: [] };

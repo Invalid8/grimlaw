@@ -1,8 +1,10 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KINDS, LINK_TYPES, FORCES, BASES, ROLES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, writeRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
+import { PACKS_DIR, KINDS, LINK_TYPES, FORCES, BASES, ROLES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, writeRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
 import { importRules } from './import.mjs';
+import { renderView } from './view.mjs';
 import { concepts, conceptsIn, tagAtoms, buildIndex, score, queryTerms, tokens } from './search.mjs';
 
 const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), '..', 'templates');
@@ -180,6 +182,7 @@ export const commands = {
       laws.push('');
     }
     writeFileSync(join(views, 'laws.md'), laws.join('\n'));
+    writeFileSync(join(views, 'book.html'), renderView(home, atoms));
     console.log(`indexed ${atoms.length} atoms, ${Object.keys(keywords).length} keywords`);
   },
 
@@ -398,6 +401,12 @@ export const commands = {
     if (!shown) console.log('Nothing to distill.');
   },
 
+  view(args, opts) {
+    commands.index([], opts);
+    const { home } = homeOnly(opts);
+    console.log(`open ${join(home.root, 'views', 'book.html')}`);
+  },
+
   import(args, opts) {
     const [file] = args;
     if (!file) throw new Error('usage: larp import <rules.md> [--domain d] [--write] [--approve]   (CLAUDE.md, AGENTS.md, .cursorrules or any markdown list of rules)');
@@ -458,6 +467,26 @@ export const commands = {
   books(args, opts) {
     const [sub, path] = args;
     const reg = readRegistry();
+    if (sub === 'add' && path && /^(github:|gitlab:|https?:\/\/|file:\/\/|git@|ssh:\/\/)/.test(path)) {
+      const url = path.replace(/^github:/, 'https://github.com/').replace(/^gitlab:/, 'https://gitlab.com/');
+      const name = url.replace(/\.git$/, '').split(/[/:]/).slice(-2).join('-');
+      const dest = join(PACKS_DIR, name);
+      mkdirSync(PACKS_DIR, { recursive: true });
+      if (existsSync(dest)) execFileSync('git', ['-C', dest, 'pull', '--ff-only', '-q'], { stdio: 'inherit' });
+      else execFileSync('git', ['clone', '--depth', '1', '-q', url, dest], { stdio: 'inherit' });
+      if (!existsSync(join(dest, 'larp.json'))) throw new Error(`${url} has no larp.json at its root, so it isn't a larp book`);
+      const as = opts.as || 'pack';
+      if (!(as in ROLES)) throw new Error(`--as must be ${Object.keys(ROLES).join('|')}`);
+      reg.books = reg.books.filter((b) => resolve(b.path) !== dest).concat({ path: dest, as, source: url });
+      writeRegistry(reg);
+      return console.log(`added ${url} as ${as} (${dest})`);
+    }
+    if (sub === 'update') {
+      const git = reg.books.filter((b) => b.source);
+      if (!git.length) return console.log('No books came from git. Add one with `larp books add github:user/repo`.');
+      for (const b of git) { console.log(`updating ${b.source}`); execFileSync('git', ['-C', b.path, 'pull', '--ff-only', '-q'], { stdio: 'inherit' }); }
+      return;
+    }
     if (sub === 'add') {
       const root = resolve(path || '.');
       if (!existsSync(join(root, 'larp.json'))) throw new Error(`${root} has no larp.json`);
@@ -473,7 +502,7 @@ export const commands = {
       return console.log('removed');
     }
     if (!reg.books.length) return console.log(`No books registered (${registryPath()}). Add one with \`larp books add <path> --as personal|team|pack\`.`);
-    for (const b of reg.books) console.log(`${b.as.padEnd(9)} ${b.path}`);
+    for (const b of reg.books) console.log(`${b.as.padEnd(9)} ${b.path}${b.source ? `  (from ${b.source})` : ''}`);
   },
 };
 
@@ -497,6 +526,7 @@ Review
   larp distill [--write] [--domain d]   group unlinked cases; find their law or draft one
   larp distill --all                    find laws whose cases say the same thing
 Maintain
+  larp view                   rebuild views/ and print the path of book.html, a page to browse the book
   larp index                  tag atoms, link cases to laws, rebuild views/
   larp check                  broken links, duplicates, contradictions, leaked project facts
   larp eval                   search recall on evals/queries.json
@@ -505,6 +535,6 @@ Agents without a shell
   larp mcp --book <path>      MCP server over stdio (read, capture, draft; approving stays with the owner)
 Books
   larp init [dir] [--owner Name] [--as personal|team|pack]
-  larp books [add <path> --as personal|team|pack | remove <path>]
+  larp books [add <path|github:user/repo|git url> --as personal|team|pack | remove <path> | update]
 
 Options: --book <path> reads only that book.`;

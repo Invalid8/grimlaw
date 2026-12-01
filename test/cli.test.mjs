@@ -69,3 +69,24 @@ test('every command explains itself when used wrongly', () => {
   assert.match(larp(home, 'help'), /larp brief "<task>"/);
   assert.ok(readdirSync(join(ada, 'atoms', 'cases')).length === 1);
 });
+
+test('books add clones a git book as a pack, and update pulls it', () => {
+  const src = join(home, 'pack-src');
+  larp(home, 'init', src, '--owner', 'Pack', '--as', 'pack');
+  execFileSync('git', ['init', '-q', src]);
+  execFileSync('git', ['-C', src, 'add', '-A']);
+  execFileSync('git', ['-C', src, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init']);
+  const envData = { ...env, XDG_DATA_HOME: join(home, 'data') };
+  const out = execFileSync('node', [BIN, 'books', 'add', `file://${src}`], { cwd: home, env: envData, encoding: 'utf8' });
+  assert.match(out, /added file:\/\/.* as pack/);
+  assert.match(execFileSync('node', [BIN, 'books'], { cwd: home, env: envData, encoding: 'utf8' }), /\(from file:\/\//);
+  assert.match(execFileSync('node', [BIN, 'books', 'update'], { cwd: home, env: envData, encoding: 'utf8' }), /updating file:\/\//);
+});
+
+test('index writes a browse page with the book embedded', () => {
+  larp(ada, 'index');
+  const html = readFileSync(join(ada, 'views', 'book.html'), 'utf8');
+  assert.match(html, /<title>Ada's book · larp<\/title>/);
+  assert.match(html, /"id":"motion\.fluid-over-fady"/);
+  assert.doesNotMatch(html, /<script[^>]+src=/);
+});
