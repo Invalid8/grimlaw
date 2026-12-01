@@ -2,14 +2,15 @@
 
 **Learned Agent Reasoning Patterns.** A grimoire for developers: a book of your own spells that grows from your trials and that every agent reads before it works.
 
-| The pain | How larp solves it |
-|---|---|
-| You repeat yourself to every agent, on every project. | Your judgement lives in one book that any agent reads first (`larp brief`). |
-| A rules file grows until agents can't find the one rule they need. | One idea per file, searched and ranked; an agent gets about 10 rules that fit the task, not 12 months of everything. |
-| Absolute rules, maybes and one-project decisions all look the same. | Every law is marked `never`, `always`, `default`, `maybe` or `spec`, with where it applies. One project's colours stay in that project. |
-| Rules lose their reason. | Each law links to the moments that taught it, in your exact words. |
-| You outgrow skills, and they make every build look alike. | `larp absorb` turns a skill into drafts in your book. Keep what fits, change it, retire the rest. |
-| Your taste changes but old rules stay in charge. | New laws amend or replace old ones; nothing is deleted, but replaced laws stop being followed. |
+You repeat yourself to every agent, on every project. larp keeps your judgement in one book that agents read before they start.
+
+Rules files grow until an agent can't find the one rule it needs. larp keeps one idea per file and hands the agent the ten or so that fit the task.
+
+Absolute rules, maybes and one-project decisions read the same in a long file. In larp every law carries its strength (`never`, `always`, `default`, `maybe`, `spec`) and where it applies, so one project's colours stay in that project.
+
+Skills are someone else's spells: you outgrow them, and they make builds look alike. `larp absorb` takes a skill into your book as drafts you keep, change or retire.
+
+Taste changes, and old rules stay in charge. In larp a new law can amend or replace an old one; nothing is deleted, but what you've outgrown stops being followed.
 
 It isn't an LLM wrapper. It's plain markdown files plus a small engine, with no dependencies, that works with any agent that can run a command or speak MCP.
 
