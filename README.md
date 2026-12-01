@@ -12,6 +12,8 @@ Skills are someone else's spells: you outgrow them, and they make builds look al
 
 Taste changes, and old rules stay in charge. In larp a new law can amend or replace an old one; nothing is deleted, but what you've outgrown stops being followed.
 
+And yes, the name is a twist on live-action role-play: with your book in hand, an agent gets to play you, because it finally gets you.
+
 It isn't an LLM wrapper. It's plain markdown files plus a small engine, with no dependencies, that works with any agent that can run a command or speak MCP.
 
 ```sh
