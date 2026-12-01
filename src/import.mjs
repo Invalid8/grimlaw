@@ -47,7 +47,7 @@ export function importRules(path, { domain: fixedDomain } = {}) {
     if (it.para && text.length < 60 && !/[.!?]$/.test(text)) continue;
     let title;
     const bold = text.match(/^\*\*(.+?)\*\*[.:]?\s*(.*)$/);
-    if (bold) { title = bold[1].replace(/[.:]$/, ''); text = bold[2] || bold[1]; }
+    if (bold) { title = bold[1].replace(/[\s.,;:]+$/, ''); text = bold[2] || bold[1]; }
     else title = (text.match(/^(.{8,110}?)[.!?](\s|$)/)?.[1] || text.slice(0, 80)).replace(/[*_`]/g, '');
     const body = text.replace(/\*\*(.+?)\*\*/g, '$1');
     const dates = findDates(body);

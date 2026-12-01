@@ -86,7 +86,7 @@ test('books add clones a git book as a pack, and update pulls it', () => {
 test('index writes a browse page with the book embedded', () => {
   larp(ada, 'index');
   const html = readFileSync(join(ada, 'views', 'book.html'), 'utf8');
-  assert.match(html, /<title>Ada's book · larp<\/title>/);
+  assert.match(html, /<title>Ada&#39;s book · larp<\/title>/);
   assert.match(html, /"id":"motion\.fluid-over-fady"/);
   assert.doesNotMatch(html, /<script[^>]+src=/);
 });

@@ -1,8 +1,9 @@
-import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, readdirSync, statSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PACKS_DIR, KINDS, LINK_TYPES, FORCES, BASES, ROLES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, writeRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
+import { parseHeader, PACKS_DIR, KINDS, LINK_TYPES, FORCES, BASES, ROLES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, writeRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
 import { importRules } from './import.mjs';
 import { renderView } from './view.mjs';
 import { concepts, conceptsIn, tagAtoms, buildIndex, score, queryTerms, tokens } from './search.mjs';
@@ -439,6 +440,62 @@ export const commands = {
     console.log(`\nWrote ${nl} laws (${status}) and ${nc} cases.\nForce is guessed from wording and every scope starts as universal, so go through them: \`larp review\`, \`larp set <id> force|scope|basis <value>\`, then \`larp distill --all\` for duplicates and \`larp index\`.`);
   },
 
+  absorb(args, opts) {
+    const [target] = args;
+    if (!target) throw new Error('usage: larp absorb <SKILL.md | skill folder> [--domain d] [--write]   (turn a skill into draft laws in your book)');
+    const { home, atoms, byId, C } = homeOnly(opts);
+    const root = resolve(target);
+    const files = statSync(root).isDirectory()
+      ? (function walk(d) { return readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (n.startsWith('.') || n === 'node_modules' ? [] : walk(p)) : /\.mdx?$/i.test(n) && !/^(license|changelog|readme)/i.test(n) ? [p] : []; }); })(root)
+      : [root];
+    const skillFile = files.find((f) => /SKILL\.md$/i.test(f)) || files[0];
+    if (!skillFile) throw new Error(`no markdown found in ${target}`);
+    const head = readFileSync(skillFile, 'utf8').match(/^---\n([\s\S]*?)\n---/);
+    let meta = {};
+    if (head) { try { meta = parseHeader(head[1]); } catch { meta = Object.fromEntries(head[1].split('\n').map((l) => l.match(/^(\w+):\s*(.*)$/)).filter(Boolean).map((m) => [m[1], m[2]])); } }
+    const name = String(meta.name || (statSync(root).isDirectory() ? root : dirname(root)).split(/[\\/]/).pop());
+    const domain = opts.domain || slugify(name);
+    const found = [];
+    for (const f of files) {
+      const tmp = join(mkdtempSync(join(tmpdir(), 'larp-absorb-')), 'body.md');
+      writeFileSync(tmp, readFileSync(f, 'utf8').replace(/^---\n[\s\S]*?\n---\n/, ''));
+      for (const l of importRules(tmp, { domain }).laws) found.push({ ...l, file: f });
+    }
+    const own = atoms.filter((a) => a.kind === 'law' && !a.keywords.includes('absorbed') && a.status !== 'retired');
+    const vec = vectors([...found.map((l) => ({ title: l.title, body: l.body })), ...own], (x) => `${x.title}. ${x.title}. ${x.body.replace(/\([^()]*\)/g, ' ')}`, C);
+    const fv = vec.slice(0, found.length), ov = vec.slice(found.length);
+    const opposite = (a, b) => (a === 'never') !== (b === 'never') && [a, b].some((x) => x === 'never') && [a, b].some((x) => x === 'always' || x === 'default');
+    const report = found.map((l, i) => {
+      let best = null;
+      own.forEach((o, k) => { const sim = cosine(fv[i], ov[k]); if (sim >= .3 && (!best || sim > best.sim)) best = { o, sim }; });
+      return { l, best, clash: best && opposite(l.force, best.o.force) };
+    });
+    console.log(`Skill "${name}": ${found.length} rules in ${files.length} file${files.length > 1 ? 's' : ''}${meta.description ? `\n${String(meta.description).slice(0, 220)}` : ''}`);
+    const overlaps = report.filter((r) => r.best);
+    if (overlaps.length) {
+      console.log(`\n${overlaps.length} already touch laws in your book:`);
+      for (const r of overlaps.sort((a, b) => b.best.sim - a.best.sim).slice(0, 20)) console.log(`  ${r.clash ? 'MAY CLASH ' : 'overlaps  '} ${r.l.title.slice(0, 60)}\n             ↔ ${r.best.o.id} (${r.best.sim.toFixed(2)})`);
+    }
+    console.log(`\n${found.length - overlaps.length} are new to your book.`);
+    if (opts.write === undefined) return console.log('\nNothing written. Run again with --write to absorb them as drafts. Your own laws keep priority until you approve what you take.');
+    const refId = `ref.skill-${slugify(name)}`;
+    const used = new Set(byId.keys());
+    const unique = (id) => { let x = id; for (let k = 2; used.has(x); k++) x = `${id}-${k}`; used.add(x); return x; };
+    mkdirSync(join(home.root, 'atoms', 'references'), { recursive: true });
+    writeFileSync(join(home.root, 'atoms', 'references', `skill-${slugify(name)}.md`), serialise({ id: refId, kind: 'reference', title: `Skill: ${name}`, status: 'approved', since: today(), keywords: ['skill', 'absorbed'], projects: [], links: {},
+      body: `${meta.description ? `${meta.description}\n\n` : ''}Absorbed from \`${target}\` on ${today()}: ${found.length} rules became draft laws in the ${domain} domain. Approve the ones you agree with (\`larp approve\`), change them to fit you, and retire the rest.` }));
+    let n = 0;
+    for (const r of report) {
+      const id = unique(`${domain}.${slugify(r.l.title)}`);
+      const links = { derived_from: [refId], related: r.best && !r.clash ? [r.best.o.id] : [], contradicts: r.clash ? [r.best.o.id] : [] };
+      const dir = join(home.root, 'atoms', 'laws', domain);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `${id.slice(domain.length + 1)}.md`), serialise({ id, kind: 'law', title: r.l.title, domain, status: 'draft', since: today(), keywords: ['absorbed', `skill:${slugify(name)}`], projects: [], force: r.l.force, scope: 'universal', basis: 'consensus', links, body: r.l.body }));
+      n++;
+    }
+    console.log(`\nAbsorbed ${n} draft laws into ${domain}, linked to ${refId}. Possible clashes are marked as contradictions so \`larp review\` shows them; overlaps are linked as related.\nNext: \`larp review\`, approve what you agree with (set basis to taste when you adopt it), retire the rest, then \`larp index\`.`);
+  },
+
   stats(args, opts) {
     const { books, atoms } = open(opts);
     for (const b of books) {
@@ -517,6 +574,7 @@ Grow
   larp new <kind> [--domain d] [--force f --scope s --basis b] <title>
 Start
   larp import <rules.md> [--domain d] [--write] [--approve]   turn CLAUDE.md, AGENTS.md or .cursorrules into a book
+  larp absorb <SKILL.md | skill folder> [--domain d] [--write]   take a skill into your book as draft laws
 Review
   larp review                 drafts to approve, unlinked cases, contradictions
   larp approve <id>…          larp retire <id> [--reason "…"]

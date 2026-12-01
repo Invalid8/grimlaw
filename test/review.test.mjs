@@ -88,3 +88,21 @@ test('import turns a rules file into draft laws and cases', () => {
   assert.match(t, /status: draft/);
   assert.ok(readdirSync(join(book, 'atoms/cases')).some((f) => f.startsWith('2026-03-02-orbit-welcome')));
 });
+
+test('absorb takes a skill in as drafts, links overlaps and flags clashes', () => {
+  const p = larp('new', 'law', '--domain', 'motion', '--force', 'never', 'No bouncy buttons').trim();
+  writeFileSync(p, readFileSync(p, 'utf8').replace('status: draft', 'status: approved').replace(/The rule in one or two sentences\..*/s, 'Buttons never bounce or wobble when pressed; a press answers with a quick, calm change.\n'));
+  const skill = join(home, 'skill');
+  execFileSync('mkdir', ['-p', skill]);
+  writeFileSync(join(skill, 'SKILL.md'), ['---', 'name: playful-ui', 'description: Make interfaces feel playful.', '---', '', '# Playful UI', '', '1. **Always bounce buttons.** Buttons bounce and wobble when pressed for a playful feel.', '2. **Use a warm palette.** Pick warm colours for backgrounds.', ''].join('\n'));
+  const dry = larp('absorb', skill);
+  assert.match(dry, /Skill "playful-ui": 2 rules/);
+  assert.match(dry, /MAY CLASH\s+Always bounce buttons[\s\S]*motion\.no-bouncy-buttons/);
+  larp('absorb', skill, '--write');
+  const t = readFileSync(join(book, 'atoms/laws/playful-ui/always-bounce-buttons.md'), 'utf8');
+  assert.match(t, /status: draft/);
+  assert.match(t, /keywords: \[absorbed, "skill:playful-ui"\]/);
+  assert.match(t, /contradicts: \[motion\.no-bouncy-buttons\]/);
+  assert.match(t, /derived_from: \[ref\.skill-playful-ui\]/);
+  assert.match(larp('review'), /Contradictions to resolve/);
+});
