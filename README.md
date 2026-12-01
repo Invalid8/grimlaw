@@ -87,6 +87,8 @@ Agents without a shell can use `larp mcp --book <path>`, an MCP server that can 
 
 Agents with a shell need nothing extra.
 
+Agents forget to capture. If you use Claude Code, `larp hooks install` adds a hook that reads each message you send: when it talks about the interface or judges the work, your agent gets a short note to capture it in your words. It never blocks a message and stays quiet otherwise. `larp hooks remove` takes it out.
+
 `larp init` writes an `AGENTS.md` into the book that explains the whole loop to any agent: brief before work, check lenses before showing, capture cases when you react, draft laws for you to approve. Point your agent at it from your project or global instructions, for example in `CLAUDE.md`, `AGENTS.md` or Cursor rules:
 
 ```md

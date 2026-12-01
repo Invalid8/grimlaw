@@ -684,6 +684,10 @@ Maintain
   larp check                  broken links, duplicates, contradictions, leaked project facts
   larp eval                   search recall on evals/queries.json
   larp stats
+Capture without being reminded
+  larp hooks install          add a Claude Code hook: when your message reads like a reaction, the agent is reminded to capture it
+  larp hooks remove           take it out again; larp hooks says whether it is installed
+
 Sync and serve
   larp sync                   commit, pull and push the book (auto with "sync": {"auto": true} in larp.json)
   larp serve [--port 7337] [--host 127.0.0.1] [--token T] [--owner-token O]   MCP over HTTP at /mcp and the book page at /; the owner token also allows approving

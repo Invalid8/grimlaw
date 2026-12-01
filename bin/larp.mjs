@@ -20,6 +20,12 @@ if (cmd === 'mcp') {
 } else if (cmd === 'serve') {
   const { serve } = await import('../src/serve.mjs');
   try { serve(opts); } catch (e) { console.error(`larp serve: ${e.message}`); process.exit(1); }
+} else if (cmd === 'hook' && args[0] === 'prompt') {
+  const { promptHook } = await import('../src/hooks.mjs');
+  await promptHook();
+} else if (cmd === 'hooks') {
+  const { hooks } = await import('../src/hooks.mjs');
+  try { hooks(args); } catch (e) { console.error(`larp hooks: ${e.message}`); process.exit(1); }
 } else if (cmd === 'view' && process.stdout.isTTY && !opts.file) {
   const { viewBook } = await import('../src/serve.mjs');
   try { viewBook(opts); } catch (e) { console.error(`larp view: ${e.message}`); process.exit(1); }
