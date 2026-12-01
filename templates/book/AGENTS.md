@@ -4,6 +4,10 @@ This folder is {{owner}}'s skill book, kept with larp (Learned Agent Reasoning P
 
 You only need a shell and Node 18 or later: `npx @larp/cli <command>`, or `larp <command>` once it is installed (`npm i -g @larp/cli`).
 
+## Talking to {{owner}}
+
+Never ask {{owner}} to type larp commands or ids. Ask in plain words ("Shall I add this as a law: …?", "This clashes with your rule about X; keep yours?") and run the commands yourself when they agree. If they want to go through drafts themselves, tell them to run `larp review` in a terminal; it walks through each draft one key at a time.
+
 ## Before any task the book covers
 
 1. Run `larp brief "<the task in plain words>"` and read all of it.
@@ -26,7 +30,7 @@ Do this the same day.
 
 1. Capture the case in their exact words: `larp capture --said "exact words" --shown "what they were looking at" --verdict praise|reject --project <Project> [--law <id>] <short title>`. Then fill in `## Change` and `## Lesson` in the new file.
 2. If an existing law already says it (`larp find`), pass `--law <id>`, or later `larp link <case> example_of <law>`, so the case strengthens that law.
-3. If no law fits, run `larp distill`. It groups cases that say the same thing, points to a law that already covers them, or with `--write` drafts a new law from their quotes. Write the rule into the draft and set its labels (`larp set <id> force|scope|basis <value>`). A law written by an agent stays `draft` until {{owner}} agrees; `larp review` lists what is waiting and `larp approve <id>` approves it.
+3. If no law fits, run `larp distill`. It groups cases that say the same thing, points to a law that already covers them, or with `--write` drafts a new law from their quotes. Write the rule into the draft and set its labels (`larp set <id> force|scope|basis <value>`). A law written by an agent stays `draft` until {{owner}} agrees. Show them the rule in plain words and ask; when they say yes, run `larp approve <id>` yourself.
 4. Keep project facts (a product's colours, fonts, components) in a `spec` law scoped to that project. Never put them in a universal law; `larp check` warns when it sees one.
 5. When taste changes: `larp supersede <old> <new>`. To drop a law: `larp retire <id> --reason "…"`. Never delete an atom, and never hand-edit headers when a command can do it (`larp set`, `larp link`, `larp unlink`).
 6. Now and then run `larp distill --all` to find laws that say the same thing, and link or merge them with {{owner}}.

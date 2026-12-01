@@ -106,3 +106,15 @@ test('absorb takes a skill in as drafts, links overlaps and flags clashes', () =
   assert.match(t, /derived_from: \[ref\.skill-playful-ui\]/);
   assert.match(larp('review'), /Contradictions to resolve/);
 });
+
+test('approve and retire take numbers from the last review', () => {
+  larp('new', 'law', '--domain', 'words', '--force', 'always', 'Short and plain');
+  larp('new', 'law', '--domain', 'words', '--force', 'never', 'No eyebrow labels');
+  const list = larp('review', '--list');
+  const n = (title) => list.match(new RegExp(`(\\d+)\\. \\[[^\\]]+\\] ${title}`))[1];
+  larp('approve', n('Short and plain'));
+  larp('retire', n('No eyebrow labels'));
+  assert.match(read('atoms/laws/words/short-and-plain.md'), /status: approved/);
+  assert.match(read('atoms/laws/words/no-eyebrow-labels.md'), /status: retired/);
+  assert.match(fails('approve', '99'), /no item 99/);
+});

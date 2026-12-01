@@ -2,7 +2,7 @@
 import { commands, HELP } from '../src/commands.mjs';
 
 const VALUE_FLAGS = new Set(['book', 'kind', 'n', 'chars', 'domain', 'force', 'scope', 'basis', 'said', 'shown', 'verdict', 'project', 'law', 'owner', 'name', 'as', 'reason', 'threshold']);
-const BOOL_FLAGS = new Set(['write', 'all', 'approve']);
+const BOOL_FLAGS = new Set(['write', 'all', 'approve', 'list']);
 const [cmd, ...rest] = process.argv.slice(2);
 const args = [], opts = {};
 for (let i = 0; i < rest.length; i++) {

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseHeader, PACKS_DIR, KINDS, LINK_TYPES, FORCES, BASES, ROLES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, writeRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
+import { parseAtom, parseHeader, PACKS_DIR, KINDS, LINK_TYPES, FORCES, BASES, ROLES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, writeRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
 import { importRules } from './import.mjs';
 import { renderView } from './view.mjs';
 import { concepts, conceptsIn, tagAtoms, buildIndex, score, queryTerms, tokens } from './search.mjs';
@@ -67,6 +67,80 @@ function vectors(items, text, C) {
 const cosine = (a, b) => { let s = 0; for (const [t, w] of a) { const o = b.get(t); if (o) s += w * o; } return s; };
 const caseText = (c) => `${c.body.replace(/## (Lesson|Change)[\s\S]*$/, '').replace(/^## Shown\s*\n[^\n:]*:/m, '## Shown\n')}`;
 const quotes = (c) => [...c.body.matchAll(/^> (.+)$/gm)].map((m) => m[1]).filter((q) => q.trim());
+
+// numbers from the last review stand in for ids, so nobody types long ids
+function remember(home, ids) {
+  mkdirSync(join(home.root, '.larp'), { recursive: true });
+  writeFileSync(join(home.root, '.larp', 'last-review.json'), JSON.stringify(ids));
+}
+function recall(home, args) {
+  const p = join(home.root, '.larp', 'last-review.json');
+  const last = existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : [];
+  return args.map((x) => {
+    if (!/^\d+$/.test(x)) return x;
+    if (!last[+x - 1]) throw new Error(`no item ${x} in the last review; run larp review first`);
+    return last[+x - 1];
+  });
+}
+
+// one draft at a time, one key per decision
+async function reviewInteractive(home, drafts, byId) {
+  const { emitKeypressEvents, createInterface } = await import('node:readline');
+  const { spawnSync } = await import('node:child_process');
+  emitKeypressEvents(process.stdin);
+  process.stdin.setRawMode(true);
+  const key = () => new Promise((res) => process.stdin.once('keypress', (str, k) => { if (k?.ctrl && k.name === 'c') { process.stdin.setRawMode(false); process.exit(130); } res(str || k?.name); }));
+  const choose = async (label, options) => {
+    process.stdout.write(`\n  ${label}: ${options.map((o, i) => `${i + 1} ${o}`).join('   ')}  `);
+    const k = await key();
+    return options[+k - 1];
+  };
+  const W = Math.min(process.stdout.columns || 80, 92);
+  const wrap = (t, pad = '  ') => t.split('\n').flatMap((line) => { const out = []; let cur = ''; for (const w of line.split(' ')) { if ((cur + ' ' + w).trim().length > W - pad.length) { out.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); } out.push(cur); return out; }).map((l) => pad + l).join('\n');
+  const dim = (t) => `\x1b[2m${t}\x1b[0m`, bold = (t) => `\x1b[1m${t}\x1b[0m`;
+  const scopes = ['universal', ...Object.keys(media(home)), 'project…'];
+  let done = 0;
+  const finish = (msg) => { process.stdin.setRawMode(false); console.clear(); console.log(msg); process.exit(0); };
+  for (let i = 0; i < drafts.length; i++) {
+    const a = parseAtom(drafts[i].path);
+    for (;;) {
+      console.clear();
+      const why = a.links.derived_from.map((id) => byId.get(id)).filter(Boolean);
+      console.log(`\n  ${dim(`${i + 1} of ${drafts.length} · draft ${a.kind}${a.domain ? ` · ${a.domain}` : ''}`)}\n`);
+      console.log(`  ${bold(a.title)}`);
+      if (a.kind === 'law') console.log(`  ${dim(`${(a.force || '?').toUpperCase()} · ${a.scope || '?'} · ${a.basis || '?'}`)}`);
+      console.log(`\n${wrap(a.body.split('\n').slice(0, 14).join('\n'))}`);
+      if (why.length) { console.log(`\n  ${dim('From')}`); for (const c of why.slice(0, 4)) console.log(wrap(`${c.title}${quotes(c)[0] ? `: "${quotes(c)[0]}"` : ''}`, '    ')); }
+      const bad = a.kind === 'law' ? validLaw(a, home) : [];
+      if (bad.length) console.log(`\n  \x1b[33mSet ${bad.join(', ')} before approving.\x1b[0m`);
+      console.log(`\n  ${bold('a')} approve   ${bold('r')} retire   ${a.kind === 'law' ? `${bold('f')} strength   ${bold('s')} scope   ${bold('b')} basis   ` : ''}${bold('e')} edit   ${bold('n')} next   ${bold('q')} quit`);
+      const k = await key();
+      if (k === 'q') finish(`${done} decided. Run larp index when you're done.`);
+      if (k === 'n' || k === 'right' || k === 'return') break;
+      if (k === 'a') { if (bad.length) continue; a.status = 'approved'; save(a); done++; break; }
+      if (k === 'r') { a.status = 'retired'; a.body += `\n\n## Retired ${today()}\n\nNot adopted at review.`; save(a); done++; break; }
+      if (k === 'f' && a.kind === 'law') { const v = await choose('Strength', FORCES); if (v) { a.force = v; save(a); } }
+      if (k === 'b' && a.kind === 'law') { const v = await choose('Basis', BASES); if (v) { a.basis = v; save(a); } }
+      if (k === 's' && a.kind === 'law') {
+        let v = await choose('Scope', scopes);
+        if (v === 'project…') {
+          process.stdin.setRawMode(false);
+          const rl = createInterface({ input: process.stdin, output: process.stdout });
+          v = await new Promise((res) => rl.question('\n  Project name: ', (x) => { rl.close(); res(x.trim() ? `project:${x.trim()}` : null); }));
+          process.stdin.setRawMode(true);
+        }
+        if (v) { a.scope = v; save(a); }
+      }
+      if (k === 'e') {
+        process.stdin.setRawMode(false);
+        spawnSync(process.env.VISUAL || process.env.EDITOR || (process.platform === 'win32' ? 'notepad' : 'nano'), [a.path], { stdio: 'inherit' });
+        process.stdin.setRawMode(true);
+        Object.assign(a, parseAtom(a.path));
+      }
+    }
+  }
+  finish(`Reviewed ${drafts.length}: ${done} decided. Run larp index to update the views.`);
+}
 
 export const commands = {
   find(args, opts) {
@@ -233,28 +307,31 @@ export const commands = {
   },
 
   review(args, opts) {
-    const { home, atoms } = homeOnly(opts);
+    const { home, atoms, byId } = homeOnly(opts);
     const drafts = atoms.filter((a) => a.status === 'draft');
     const loose = atoms.filter((a) => a.kind === 'case' && !a.links.example_of.length && a.status !== 'retired');
-    const fights = atoms.filter((a) => a.links.contradicts.length);
+    const fights = atoms.filter((a) => a.links.contradicts.length && a.status !== 'retired');
     const thin = atoms.filter((a) => a.kind === 'knowledge' && !(a.sources || []).length);
-    const sec = (title, list, line) => { if (!list.length) return; console.log(`\n## ${title} (${list.length})\n`); for (const a of list) console.log(line(a)); };
+    if (process.stdin.isTTY && process.stdout.isTTY && opts.list === undefined && drafts.length) return reviewInteractive(home, drafts, byId);
+    remember(home, drafts.map((a) => a.id));
+    const sec = (title, list, line) => { if (!list.length) return; console.log(`\n## ${title} (${list.length})\n`); list.forEach((a, i) => console.log(line(a, i))); };
     console.log(`# Review: ${home.name}`);
-    sec('Drafts waiting for the owner', drafts, (a) => {
+    sec('Drafts waiting for the owner', drafts, (a, i) => {
       const bad = a.kind === 'law' ? validLaw(a, home) : [];
-      return `- ${a.id}  ${a.title}\n    ${firstSentence(a.body)}\n    ${bad.length ? `needs ${bad.join(', ')} before it can be approved (larp set ${a.id} <field> <value>)` : `larp approve ${a.id}   ·   larp retire ${a.id} --reason "…"`}`;
+      return `${String(i + 1).padStart(3)}. ${badge(a)}${a.title}\n     ${firstSentence(a.body)}${bad.length ? `\n     needs ${bad.join(', ')} before it can be approved` : ''}`;
     });
-    sec('Cases not linked to any law', loose, (a) => `- ${a.id}  ${a.title}${quotes(a)[0] ? `\n    > ${quotes(a)[0]}` : ''}`);
+    if (drafts.length) console.log(`\n  Approve by number: larp approve 1 3   ·   retire: larp retire 2   ·   or run larp review in a terminal to go through them one by one.`);
+    sec('Cases not linked to any law', loose, (a) => `   - ${a.title}${quotes(a)[0] ? `\n     > ${quotes(a)[0]}` : ''}`);
     if (loose.length) console.log('\n  Run `larp distill` to group them and find or draft their laws.');
-    sec('Contradictions to resolve', fights, (a) => `- ${a.id} ↔ ${a.links.contradicts.join(', ')}`);
-    sec('Knowledge without sources', thin, (a) => `- ${a.id}  ${a.title}`);
+    sec('Contradictions to resolve', fights, (a) => `   - ${a.title}  ↔  ${a.links.contradicts.map((id) => byId.get(id)?.title || id).join(', ')}`);
+    sec('Knowledge without sources', thin, (a) => `   - ${a.title}`);
     if (!drafts.length && !loose.length && !fights.length && !thin.length) console.log('\nNothing waiting.');
   },
 
   approve(args, opts) {
     const { home, byId } = homeOnly(opts);
-    if (!args.length) throw new Error('usage: larp approve <id> [<id>…]');
-    for (const id of args) {
+    if (!args.length) throw new Error('usage: larp approve <number from larp review, or id> …');
+    for (const id of recall(home, args)) {
       const a = need(byId, id);
       const bad = a.kind === 'law' ? validLaw(a, home) : [];
       if (bad.length) { console.error(`${id}: set ${bad.join(', ')} first, e.g. larp set ${id} force always`); process.exitCode = 1; continue; }
@@ -266,8 +343,8 @@ export const commands = {
 
   retire(args, opts) {
     const { byId } = homeOnly(opts);
-    if (!args.length) throw new Error('usage: larp retire <id> [--reason "why"]');
-    for (const id of args) {
+    if (!args.length) throw new Error('usage: larp retire <number from larp review, or id> [--reason "why"]');
+    for (const id of recall(homeOnly(opts).home, args)) {
       const a = need(byId, id);
       a.status = 'retired';
       if (opts.reason) a.body += `\n\n## Retired ${today()}\n\n${opts.reason}`;
@@ -576,8 +653,9 @@ Start
   larp import <rules.md> [--domain d] [--write] [--approve]   turn CLAUDE.md, AGENTS.md or .cursorrules into a book
   larp absorb <SKILL.md | skill folder> [--domain d] [--write]   take a skill into your book as draft laws
 Review
-  larp review                 drafts to approve, unlinked cases, contradictions
-  larp approve <id>…          larp retire <id> [--reason "…"]
+  larp review                 go through drafts one by one (in a terminal), or list what is waiting (--list)
+  larp approve 1 3            approve by number from the last review (ids work too)
+  larp retire 2 [--reason "…"]
   larp set <id> <field> <value>         title|status|force|scope|basis|domain|since|confidence|keywords|projects|sources
   larp link <id> <type> <id>…           derived_from|example_of|related|supersedes|superseded_by|amends|exception_to|contradicts
   larp unlink <id> <type> <id>…         larp supersede <old> <new>
