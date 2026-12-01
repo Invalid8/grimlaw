@@ -78,7 +78,7 @@ export function score(index, terms, byId) {
     if (r.a.status === 'retired') r.s *= .2;
     if (r.a.status === 'draft') r.s *= .8;
     if (r.a.keywords.includes('absorbed') && r.a.status !== 'approved') r.s *= .7;
-    if (r.a.kind === 'law') r.s *= 1 + Math.min(.5, (r.a.strength ?? r.a.links.derived_from.length) * .1);
+    if (r.a.kind === 'law') r.s *= 1 + Math.min(.3, Math.log2(1 + (r.a.strength ?? r.a.links.derived_from.length)) * .1);
   }
   return res.sort((x, y) => y.s - x.s);
 }

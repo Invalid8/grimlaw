@@ -3,10 +3,42 @@
   "version": "0.1.0",
   "description": "Learned Agent Reasoning Patterns: a growing skill book of how you judge work, which any AI agent can search, follow and add to.",
   "type": "module",
-  "bin": { "larp": "bin/larp.mjs" },
-  "files": ["bin", "src", "templates", "examples", "README.md", "LICENSE"],
-  "scripts": { "test": "node --test test/*.test.mjs" },
-  "engines": { "node": ">=18" },
-  "keywords": ["ai", "agents", "knowledge-base", "design", "taste", "claude", "codex", "cursor", "agents-md"],
+  "bin": {
+    "larp": "bin/larp.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "templates",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "knowledge-base",
+    "design",
+    "taste",
+    "claude",
+    "codex",
+    "cursor",
+    "agents-md"
+  ],
+  "author": "Daniel (https://github.com/invalid8)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/invalid8/larp.git"
+  },
+  "homepage": "https://github.com/invalid8/larp#readme",
+  "bugs": {
+    "url": "https://github.com/invalid8/larp/issues"
+  },
   "license": "MIT"
 }
