@@ -1,20 +1,26 @@
 # larp
 
-**Learned Agent Reasoning Patterns.** A grimoire for developers: a book of your own spells that grows from your trials and that every agent reads before it works.
+**Your judgement, written down once and followed by every agent.**
 
-You repeat yourself to every agent, on every project. larp keeps your judgement in one book that agents read before they start.
+larp (Learned Agent Reasoning Patterns) turns the way you review work into a book your agents can use: the rules you hold, the moments behind them, and the questions you ask before you approve anything. Agents read it before they start and check their work against it before they show you.
 
-Rules files grow until an agent can't find the one rule it needs. larp keeps one idea per file and hands the agent the ten or so that fit the task.
+## Why
 
-Absolute rules, maybes and one-project decisions read the same in a long file. In larp every law carries its strength (`never`, `always`, `default`, `maybe`, `spec`) and where it applies, so one project's colours stay in that project.
+Agents start every project knowing nothing about you. The usual fix is a rules file, and it works for a while. Then it grows. Firm rules sit beside passing preferences and decisions made for a single client, all in the same voice, until an agent can't tell which is which or find the one that matters.
 
-Skills are someone else's spells: you outgrow them, and they make builds look alike. `larp absorb` takes a skill into your book as drafts you keep, change or retire.
+larp gives every rule a weight and a reach. A rule is a firm *never* or *always*, a sensible *default*, or a *maybe*, and it holds everywhere, in one medium, or for one project. When an agent asks for guidance, it gets the few rules that fit the task, weights attached, instead of everything you have ever said.
 
-Taste changes, and old rules stay in charge. In larp a new law can amend or replace an old one; nothing is deleted, but what you've outgrown stops being followed.
+Rules also keep their history. Each one links to the moments that produced it, in your own words, so an agent knows why it exists. When your taste moves on, the new rule replaces the old one instead of piling on top of it.
 
-And yes, the name is a twist on live-action role-play: with your book in hand, an agent gets to play you, because it finally gets you.
+## A grimoire, not a skill
 
-It isn't an LLM wrapper. It's plain markdown files plus a small engine, with no dependencies, that works with any agent that can run a command or speak MCP.
+In Black Clover, every mage carries a grimoire whose spells are earned rather than handed out, and each new spell grows from the ones before it. Installed skills are someone else's spells: useful at first, then something you outgrow. larp is yours. You can still `larp absorb` a skill as a starting point, and from there it changes with you.
+
+The name has a second meaning: live-action role-play. With your book, an agent can play you convincingly, because it understands how you think.
+
+larp is plain markdown files and a small engine with no dependencies. It works with any agent that can run a command or speak MCP.
+
+## Quick start
 
 ```sh
 npm i -g @larp/cli
