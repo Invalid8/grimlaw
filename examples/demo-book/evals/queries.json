@@ -1,0 +1,1 @@
+[{"q":"crossfade between steps","expect":["motion.fluid-over-fady"]},{"q":"button too small to press","expect":["interaction.tap-targets-reach-44-pt"]},{"q":"options wrapping in a row","expect":["layout.never-squeezed"]}]

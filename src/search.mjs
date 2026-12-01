@@ -1,0 +1,83 @@
+import { ROLES } from './book.mjs';
+
+const STOP = new Set('a an the and or of to in on at for with by is it its be as that this from not no never every one are was his he her we our you your into than then so do does what when how all any'.split(' '));
+const stem = (w) => w.replace(/(ings|ing|edly|ed|es|s|ly)$/, '') || w;
+export const tokens = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}\s-]/gu, ' ').split(/[\s-]+/).filter((w) => w.length > 1 && !STOP.has(w)).map(stem);
+
+// nerves: concept → words that should lead to it, merged across books
+export function concepts(books) {
+  const map = new Map();
+  for (const b of books) for (const [concept, aliases] of Object.entries(b.nerves)) {
+    if (concept.startsWith('_') || !Array.isArray(aliases)) continue;
+    const set = map.get(concept) || new Set([concept.toLowerCase()]);
+    for (const a of aliases) set.add(a.toLowerCase());
+    map.set(concept, set);
+  }
+  return [...map].map(([concept, set]) => ({ concept, aliases: [...set] }));
+}
+export function conceptsIn(text, C) {
+  const t = ` ${text.toLowerCase()} `;
+  return C.filter(({ aliases }) => aliases.some((al) => t.includes(al))).map((c) => c.concept);
+}
+export function tagAtoms(atoms, C) {
+  for (const a of atoms) a.auto = conceptsIn(`${a.title} ${a.body}`, C);
+  return atoms;
+}
+
+export function queryTerms(q, C) {
+  const terms = new Map();
+  for (const t of tokens(q)) terms.set(t, 1);
+  for (const c of conceptsIn(q, C)) {
+    terms.set(stem(c), Math.max(terms.get(stem(c)) || 0, .9));
+    for (const al of C.find((x) => x.concept === c).aliases) for (const t of tokens(al)) if (!terms.has(t)) terms.set(t, .35);
+  }
+  return terms;
+}
+
+export function buildIndex(atoms) {
+  const docs = atoms.map((a) => {
+    const fields = { title: tokens(a.title), keywords: tokens([...a.keywords, ...(a.auto || []), a.domain || ''].join(' ')), body: tokens(a.body) };
+    return { a, fields, len: fields.title.length * 3 + fields.keywords.length * 2 + fields.body.length };
+  });
+  const df = new Map();
+  for (const d of docs) for (const t of new Set([...d.fields.title, ...d.fields.keywords, ...d.fields.body])) df.set(t, (df.get(t) || 0) + 1);
+  return { docs, df, avg: docs.reduce((s, d) => s + d.len, 0) / Math.max(1, docs.length), N: docs.length };
+}
+
+const KIND_WEIGHT = { law: 1, lens: .75, knowledge: .9, reference: .7, case: .55 };
+
+// BM25 over title, keywords and body; a strong case or link passes score to the law it points at;
+// drafts and retired atoms sink; laws backed by more cases rise; books weigh by role.
+export function score(index, terms, byId) {
+  const { docs, df, avg, N } = index, k1 = 1.2, b = .75;
+  const res = [];
+  for (const d of docs) {
+    let s = 0;
+    for (const [t, w] of terms) {
+      const n = df.get(t); if (!n) continue;
+      const idf = Math.log(1 + (N - n + .5) / (n + .5));
+      const tf = d.fields.title.filter((x) => x === t).length * 3 + d.fields.keywords.filter((x) => x === t).length * 2 + d.fields.body.filter((x) => x === t).length;
+      if (tf) s += w * idf * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * d.len / avg));
+    }
+    if (s > 0) res.push({ a: d.a, s });
+  }
+  const top = new Map(res.map((r) => [r.a.ref, r]));
+  const inScope = new Set(docs.map((d) => d.a.ref));
+  for (const r of [...res].sort((x, y) => y.s - x.s).slice(0, 12)) {
+    const share = r.a.kind === 'case' ? .6 : .15;
+    for (const t of ['derived_from', 'example_of', 'related']) for (const id of r.a.links[t]) {
+      const target = byId.get(`${r.a.book.name}:${id}`) || byId.get(id);
+      if (!target || !inScope.has(target.ref)) continue;
+      const o = top.get(target.ref);
+      if (o) o.s += r.s * share; else { const n = { a: target, s: r.s * share }; top.set(target.ref, n); res.push(n); }
+    }
+  }
+  for (const r of res) {
+    r.s *= KIND_WEIGHT[r.a.kind] ?? 1;
+    r.s *= ROLES[r.a.book.role] ?? 1;
+    if (r.a.status === 'retired') r.s *= .2;
+    if (r.a.status === 'draft') r.s *= .8;
+    if (r.a.kind === 'law') r.s *= 1 + Math.min(.5, (r.a.strength ?? r.a.links.derived_from.length) * .1);
+  }
+  return res.sort((x, y) => y.s - x.s);
+}

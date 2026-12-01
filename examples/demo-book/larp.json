@@ -1,0 +1,70 @@
+{
+  "name": "ada",
+  "owner": "Ada",
+  "description": "How I judge my work: rules, the moments that taught them, the questions I ask, and research.",
+  "domains": [
+    "process",
+    "visual",
+    "layout",
+    "motion",
+    "interaction",
+    "words",
+    "states",
+    "screens",
+    "data-viz",
+    "video",
+    "brand"
+  ],
+  "media": {
+    "mobile": [
+      "mobile",
+      "phone",
+      "ios",
+      "android",
+      "app"
+    ],
+    "web": [
+      "web",
+      "page",
+      "site",
+      "browser"
+    ],
+    "video": [
+      "video",
+      "promo",
+      "demo",
+      "film",
+      "edit"
+    ],
+    "dashboard": [
+      "dashboard",
+      "admin",
+      "console",
+      "internal tool"
+    ],
+    "brand": [
+      "brand",
+      "logo",
+      "wordmark",
+      "identity"
+    ],
+    "print": [
+      "print",
+      "pdf",
+      "paper"
+    ],
+    "desktop-app": [
+      "desktop",
+      "editor"
+    ]
+  },
+  "leakCheck": {
+    "fonts": [
+      "inter",
+      "roboto",
+      "helvetica",
+      "sf pro",
+      "geist"
+    ]
+  }
+}

@@ -1,0 +1,474 @@
+{
+ "_about": "The nerve map: each concept lists words that should lead to it. Search widens through these and `larp index` tags atoms with them. Add words whenever a search misses something it should have found.",
+ "motion": [
+  "motion",
+  "animate",
+  "animation",
+  "animated",
+  "moves",
+  "movement"
+ ],
+ "easing": [
+  "ease",
+  "easing",
+  "ease-out",
+  "ease-in",
+  "bezier",
+  "curve",
+  "decelerat",
+  "accelerat"
+ ],
+ "spring": [
+  "spring",
+  "springy",
+  "bounce",
+  "bouncy",
+  "overshoot",
+  "settle"
+ ],
+ "fade": [
+  "fade",
+  "fady",
+  "crossfade",
+  "cross-fade",
+  "opacity",
+  "fading"
+ ],
+ "morph": [
+  "morph",
+  "shared element",
+  "container transform",
+  "carries across",
+  "one element",
+  "object constancy"
+ ],
+ "stagger": [
+  "stagger",
+  "one after another",
+  "cascade",
+  "in sequence"
+ ],
+ "timing": [
+  "timing",
+  "duration",
+  " ms",
+  "seconds",
+  " s ",
+  "frame",
+  "fps",
+  "60 fps",
+  "hold"
+ ],
+ "camera": [
+  "camera",
+  "zoom",
+  "push-in",
+  "push in",
+  "pan",
+  "pull back",
+  "dolly",
+  "fly-through"
+ ],
+ "centre": [
+  "centre",
+  "center",
+  "centred",
+  "centered",
+  "optical centre",
+  "dead centre"
+ ],
+ "alignment": [
+  "align",
+  "alignment",
+  "left edge",
+  "baseline",
+  "lines up",
+  "line up",
+  "same x",
+  "out of line",
+  "alignSelf"
+ ],
+ "spacing": [
+  "spacing",
+  "gap",
+  "padding",
+  "inset",
+  "margin",
+  "breathe",
+  "cramped",
+  "squeezed",
+  "air"
+ ],
+ "grid": [
+  "grid",
+  "column",
+  "columns",
+  "rhythm"
+ ],
+ "hierarchy": [
+  "hierarchy",
+  "loudest",
+  "largest",
+  "heading size",
+  "title size",
+  "weight"
+ ],
+ "typography": [
+  "type",
+  "font",
+  "typeface",
+  "serif",
+  "letter",
+  "tracking",
+  "wordmark"
+ ],
+ "numbers": [
+  "number",
+  "numbers",
+  "figure",
+  "digits",
+  "count-up",
+  "count up",
+  "counter",
+  "tabular",
+  "stat"
+ ],
+ "colour": [
+  "colour",
+  "color",
+  "palette",
+  "accent",
+  "tint",
+  "hue",
+  "swatch"
+ ],
+ "contrast": [
+  "contrast",
+  "legib",
+  "4.5:1",
+  "3:1",
+  "faded",
+  "readable"
+ ],
+ "dark-mode": [
+  "dark mode",
+  "dark",
+  "light mode",
+  "both modes"
+ ],
+ "theme": [
+  "theme",
+  "base tones",
+  "consistent",
+  "consistency",
+  "design system",
+  "kit"
+ ],
+ "brand": [
+  "brand",
+  "logo",
+  "mark",
+  "wordmark",
+  "identity",
+  "brand book"
+ ],
+ "icon": [
+  "icon",
+  "icons",
+  "glyph",
+  "chevron",
+  "arrow"
+ ],
+ "imagery": [
+  "photo",
+  "image",
+  "picture",
+  "illustration",
+  "silhouette",
+  "backdrop",
+  "texture"
+ ],
+ "ai-slop": [
+  "ai look",
+  "slop",
+  "generic",
+  "template",
+  "cheap",
+  "ai-generated",
+  "ai theme",
+  "saas blue",
+  "glossy"
+ ],
+ "skeleton": [
+  "skeleton",
+  "shimmer",
+  "loader",
+  "loading",
+  "sweep",
+  "placeholder"
+ ],
+ "empty-state": [
+  "empty state",
+  "empty",
+  "no results"
+ ],
+ "error": [
+  "error",
+  "validation",
+  "failure",
+  "fails",
+  "wrong"
+ ],
+ "toast": [
+  "toast",
+  "snackbar",
+  "notification"
+ ],
+ "dialog": [
+  "dialog",
+  "modal",
+  "lightbox",
+  "confirm"
+ ],
+ "sheet": [
+  "sheet",
+  "drawer",
+  "bottom sheet"
+ ],
+ "keyboard": [
+  "keyboard"
+ ],
+ "touch": [
+  "tap",
+  "touch",
+  "finger",
+  "press",
+  "gesture",
+  "swipe",
+  "drag",
+  "hit slop",
+  "44 pt"
+ ],
+ "scroll": [
+  "scroll",
+  "overscroll",
+  "scrolling",
+  "carousel",
+  "slider"
+ ],
+ "list": [
+  "list",
+  "row",
+  "rows",
+  "feed",
+  "queue",
+  "inbox"
+ ],
+ "card": [
+  "card",
+  "cards",
+  "tile",
+  "tiles",
+  "panel"
+ ],
+ "table": [
+  "table",
+  "column heads"
+ ],
+ "dashboard": [
+  "dashboard",
+  "console",
+  "staff tool",
+  "admin",
+  "workspace"
+ ],
+ "progress": [
+  "progress",
+  "track",
+  "milestone",
+  "step",
+  "steps",
+  "elapsed"
+ ],
+ "button": [
+  "button",
+  "cta",
+  "pill",
+  "chip"
+ ],
+ "link": [
+  "link",
+  "underline",
+  "↗"
+ ],
+ "form": [
+  "form",
+  "field",
+  "input",
+  "entry",
+  "date",
+  "calendar",
+  "pin",
+  "hint"
+ ],
+ "navigation": [
+  "header",
+  "tab",
+  "tabs",
+  "nav",
+  "back",
+  "url",
+  "route",
+  "top bar"
+ ],
+ "voice": [
+  "voice",
+  "speech",
+  "speak",
+  "listen",
+  "microphone",
+  "read aloud",
+  "screen reader"
+ ],
+ "hardware": [
+  "hardware",
+  "sensor",
+  "fingerprint",
+  "reader",
+  "printer",
+  "device",
+  "scanner",
+  "biometric"
+ ],
+ "print": [
+  "print",
+  "printout",
+  "paper",
+  "a4",
+  "receipt",
+  "slip"
+ ],
+ "video": [
+  "video",
+  "promo",
+  "demo",
+  "film",
+  "edit",
+  "cut",
+  "scene",
+  "shot",
+  "screenshot",
+  "png",
+  "screen recording"
+ ],
+ "cursor": [
+  "cursor",
+  "touch dot",
+  "pointer"
+ ],
+ "sound": [
+  "sound",
+  "music",
+  "audio",
+  "whoosh",
+  "sfx",
+  "beat"
+ ],
+ "accessibility": [
+  "accessib",
+  "reduced motion",
+  "screen reader",
+  "a11y",
+  "vestibular"
+ ],
+ "performance": [
+  "performance",
+  "smooth",
+  "60 fps",
+  "lag",
+  "laggy",
+  "low-end"
+ ],
+ "data-viz": [
+  "chart",
+  "bar",
+  "bars",
+  "race",
+  "dataviz",
+  "visual",
+  "comparison",
+  "log-scale"
+ ],
+ "client": [
+  "client",
+  "customer",
+  "non-technical",
+  "results page",
+  "report"
+ ],
+ "references": [
+  "reference",
+  "references",
+  "real-product",
+  "study",
+  "example"
+ ],
+ "options": [
+  "option",
+  "options",
+  "exploration",
+  "explorations",
+  "variant"
+ ],
+ "words": [
+  "copy",
+  "wording",
+  "words",
+  "plain",
+  "sentence",
+  "label",
+  "caption",
+  "title"
+ ],
+ "states": [
+  "state",
+  "states",
+  "offline",
+  "loading",
+  "empty",
+  "error",
+  "premium"
+ ],
+ "mobile": [
+  "mobile",
+  "phone",
+  "ios",
+  "android",
+  "app",
+  "native"
+ ],
+ "web": [
+  "web",
+  "page",
+  "site",
+  "browser",
+  "css",
+  "html"
+ ],
+ "craft": [
+  "craft",
+  "detail",
+  "perfect",
+  "polish",
+  "finish",
+  "quality"
+ ],
+ "process": [
+  "before designing",
+  "references first",
+  "judge",
+  "sign-off",
+  "approved",
+  "measured"
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "case.2026-03-02-orbit-onboarding-buttons": {
+  "example_of": [
+   "motion.fluid-over-fady"
+  ]
+ },
+ "know.motion.easing-by-intent": {},
+ "interaction.tap-targets-reach-44-pt": {},
+ "layout.never-squeezed": {},
+ "motion.fluid-over-fady": {
+  "derived_from": [
+   "case.2026-03-02-orbit-onboarding-buttons"
+  ]
+ },
+ "visual.orbit-palette": {},
+ "lens.could-this-be-anyones-template": {}
+}

@@ -1,0 +1,101 @@
+{
+ "reject": [
+  "case.2026-03-02-orbit-onboarding-buttons"
+ ],
+ "motion": [
+  "case.2026-03-02-orbit-onboarding-buttons",
+  "know.motion.easing-by-intent"
+ ],
+ "fade": [
+  "case.2026-03-02-orbit-onboarding-buttons",
+  "know.motion.easing-by-intent",
+  "motion.fluid-over-fady"
+ ],
+ "spacing": [
+  "case.2026-03-02-orbit-onboarding-buttons",
+  "know.motion.easing-by-intent",
+  "interaction.tap-targets-reach-44-pt",
+  "layout.never-squeezed"
+ ],
+ "contrast": [
+  "case.2026-03-02-orbit-onboarding-buttons"
+ ],
+ "icon": [
+  "case.2026-03-02-orbit-onboarding-buttons"
+ ],
+ "list": [
+  "case.2026-03-02-orbit-onboarding-buttons",
+  "lens.could-this-be-anyones-template"
+ ],
+ "progress": [
+  "case.2026-03-02-orbit-onboarding-buttons",
+  "motion.fluid-over-fady"
+ ],
+ "button": [
+  "case.2026-03-02-orbit-onboarding-buttons",
+  "layout.never-squeezed"
+ ],
+ "link": [
+  "case.2026-03-02-orbit-onboarding-buttons"
+ ],
+ "navigation": [
+  "case.2026-03-02-orbit-onboarding-buttons"
+ ],
+ "words": [
+  "case.2026-03-02-orbit-onboarding-buttons",
+  "layout.never-squeezed"
+ ],
+ "easing": [
+  "know.motion.easing-by-intent"
+ ],
+ "timing": [
+  "know.motion.easing-by-intent",
+  "lens.could-this-be-anyones-template"
+ ],
+ "touch": [
+  "know.motion.easing-by-intent",
+  "interaction.tap-targets-reach-44-pt"
+ ],
+ "craft": [
+  "know.motion.easing-by-intent"
+ ],
+ "ai-slop": [
+  "interaction.tap-targets-reach-44-pt",
+  "lens.could-this-be-anyones-template"
+ ],
+ "mobile": [
+  "interaction.tap-targets-reach-44-pt",
+  "lens.could-this-be-anyones-template"
+ ],
+ "grid": [
+  "layout.never-squeezed",
+  "lens.could-this-be-anyones-template"
+ ],
+ "typography": [
+  "layout.never-squeezed"
+ ],
+ "options": [
+  "layout.never-squeezed"
+ ],
+ "morph": [
+  "motion.fluid-over-fady"
+ ],
+ "colour": [
+  "visual.orbit-palette"
+ ],
+ "print": [
+  "visual.orbit-palette"
+ ],
+ "always": [
+  "lens.could-this-be-anyones-template"
+ ],
+ "brand": [
+  "lens.could-this-be-anyones-template"
+ ],
+ "card": [
+  "lens.could-this-be-anyones-template"
+ ],
+ "dashboard": [
+  "lens.could-this-be-anyones-template"
+ ]
+}
