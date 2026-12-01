@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, readdirSync
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { KINDS, LINK_TYPES, FORCES, BASES, ROLES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, writeRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
-import { concepts, tagAtoms, buildIndex, score, queryTerms } from './search.mjs';
+import { concepts, conceptsIn, tagAtoms, buildIndex, score, queryTerms, tokens } from './search.mjs';
 
 const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), '..', 'templates');
 const today = () => new Date().toISOString().slice(0, 10);
@@ -33,6 +33,36 @@ function homeOnly(opts) {
 function ordered(laws, book) {
   return [...laws].sort((x, y) => scopeTier(x.scope) - scopeTier(y.scope) || FORCES.indexOf(x.force) - FORCES.indexOf(y.force) || (y.strength || 0) - (x.strength || 0) || x.title.localeCompare(y.title));
 }
+
+const MIRROR = { supersedes: 'superseded_by', superseded_by: 'supersedes', example_of: 'derived_from', derived_from: 'example_of', contradicts: 'contradicts', related: 'related' };
+const save = (a) => writeFileSync(a.path, serialise(a));
+function need(byId, id) { const a = byId.get(id); if (!a) throw new Error(`no atom ${id} in this book`); return a; }
+function validLaw(a, home) {
+  const errs = [];
+  if (!FORCES.includes(a.force)) errs.push(`force (${FORCES.join('|')})`);
+  if (!scopeOk(a.scope, home)) errs.push(`scope (universal, project:<Name>, or ${Object.keys(media(home)).join('|')})`);
+  if (!BASES.includes(a.basis)) errs.push(`basis (${BASES.join('|')})`);
+  return errs;
+}
+
+// ---------- similarity for distill ----------
+function vectors(items, text, C) {
+  const docs = items.map((x) => { const t = text(x); const cs = conceptsIn(t, C).map((c) => `~${c}`); return [...tokens(t), ...cs, ...cs, ...cs]; });
+  const df = new Map();
+  for (const d of docs) for (const t of new Set(d)) df.set(t, (df.get(t) || 0) + 1);
+  return docs.map((d) => {
+    const v = new Map();
+    for (const t of d) v.set(t, (v.get(t) || 0) + 1);
+    let norm = 0;
+    for (const [t, n] of v) { const w = t.startsWith('~') ? 1 + Math.log(n) : (1 + Math.log(n)) * Math.log(1 + items.length / df.get(t)); v.set(t, w); norm += w * w; }
+    norm = Math.sqrt(norm) || 1;
+    for (const [t, w] of v) v.set(t, w / norm);
+    return v;
+  });
+}
+const cosine = (a, b) => { let s = 0; for (const [t, w] of a) { const o = b.get(t); if (o) s += w * o; } return s; };
+const caseText = (c) => `${c.body.replace(/## (Lesson|Change)[\s\S]*$/, '').replace(/^## Shown\s*\n[^\n:]*:/m, '## Shown\n')}`;
+const quotes = (c) => [...c.body.matchAll(/^> (.+)$/gm)].map((m) => m[1]).filter((q) => q.trim());
 
 export const commands = {
   find(args, opts) {
@@ -197,6 +227,176 @@ export const commands = {
     console.log(`recall ${hit}/${total} (${Math.round(100 * hit / total)}%)`);
   },
 
+  review(args, opts) {
+    const { home, atoms } = homeOnly(opts);
+    const drafts = atoms.filter((a) => a.status === 'draft');
+    const loose = atoms.filter((a) => a.kind === 'case' && !a.links.example_of.length && a.status !== 'retired');
+    const fights = atoms.filter((a) => a.links.contradicts.length);
+    const thin = atoms.filter((a) => a.kind === 'knowledge' && !(a.sources || []).length);
+    const sec = (title, list, line) => { if (!list.length) return; console.log(`\n## ${title} (${list.length})\n`); for (const a of list) console.log(line(a)); };
+    console.log(`# Review: ${home.name}`);
+    sec('Drafts waiting for the owner', drafts, (a) => {
+      const bad = a.kind === 'law' ? validLaw(a, home) : [];
+      return `- ${a.id}  ${a.title}\n    ${firstSentence(a.body)}\n    ${bad.length ? `needs ${bad.join(', ')} before it can be approved (larp set ${a.id} <field> <value>)` : `larp approve ${a.id}   ·   larp retire ${a.id} --reason "…"`}`;
+    });
+    sec('Cases not linked to any law', loose, (a) => `- ${a.id}  ${a.title}${quotes(a)[0] ? `\n    > ${quotes(a)[0]}` : ''}`);
+    if (loose.length) console.log('\n  Run `larp distill` to group them and find or draft their laws.');
+    sec('Contradictions to resolve', fights, (a) => `- ${a.id} ↔ ${a.links.contradicts.join(', ')}`);
+    sec('Knowledge without sources', thin, (a) => `- ${a.id}  ${a.title}`);
+    if (!drafts.length && !loose.length && !fights.length && !thin.length) console.log('\nNothing waiting.');
+  },
+
+  approve(args, opts) {
+    const { home, byId } = homeOnly(opts);
+    if (!args.length) throw new Error('usage: larp approve <id> [<id>…]');
+    for (const id of args) {
+      const a = need(byId, id);
+      const bad = a.kind === 'law' ? validLaw(a, home) : [];
+      if (bad.length) { console.error(`${id}: set ${bad.join(', ')} first, e.g. larp set ${id} force always`); process.exitCode = 1; continue; }
+      if (a.kind === 'knowledge' && !(a.sources || []).length) { console.error(`${id}: add sources first`); process.exitCode = 1; continue; }
+      a.status = 'approved'; save(a);
+      console.log(`approved ${id}`);
+    }
+  },
+
+  retire(args, opts) {
+    const { byId } = homeOnly(opts);
+    if (!args.length) throw new Error('usage: larp retire <id> [--reason "why"]');
+    for (const id of args) {
+      const a = need(byId, id);
+      a.status = 'retired';
+      if (opts.reason) a.body += `\n\n## Retired ${today()}\n\n${opts.reason}`;
+      save(a);
+      console.log(`retired ${id}`);
+    }
+  },
+
+  set(args, opts) {
+    const { home, byId } = homeOnly(opts);
+    const [id, field, ...value] = args;
+    const v = value.join(' ');
+    const FIELDS = ['title', 'status', 'force', 'scope', 'basis', 'domain', 'since', 'confidence', 'keywords', 'projects', 'sources'];
+    if (!id || !FIELDS.includes(field) || !v) throw new Error(`usage: larp set <id> <${FIELDS.join('|')}> <value>  (lists: comma-separated)`);
+    const a = need(byId, id);
+    if (field === 'status' && !['draft', 'approved', 'retired'].includes(v)) throw new Error('status must be draft|approved|retired');
+    if (field === 'force' && !FORCES.includes(v)) throw new Error(`force must be ${FORCES.join('|')}`);
+    if (field === 'basis' && !BASES.includes(v)) throw new Error(`basis must be ${BASES.join('|')}`);
+    if (field === 'scope' && !scopeOk(v, home)) throw new Error(`scope must be universal, project:<Name>, or ${Object.keys(media(home)).join('|')}`);
+    if (field === 'confidence' && !['high', 'medium', 'low'].includes(v)) throw new Error('confidence must be high|medium|low');
+    a[field] = ['keywords', 'projects', 'sources'].includes(field) ? v.split(',').map((x) => x.trim()).filter(Boolean) : v;
+    save(a);
+    console.log(`${id}: ${field} = ${Array.isArray(a[field]) ? a[field].join(', ') : a[field]}`);
+  },
+
+  link(args, opts) {
+    const { byId } = homeOnly(opts);
+    const [from, type, ...to] = args;
+    if (!from || !LINK_TYPES.includes(type) || !to.length) throw new Error(`usage: larp link <id> <${LINK_TYPES.join('|')}> <id> [<id>…]`);
+    const a = need(byId, from);
+    for (const t of to) {
+      if (t === from) throw new Error('an atom cannot link to itself');
+      const b = t.includes(':') ? null : need(byId, t);
+      if (!a.links[type].includes(t)) a.links[type].push(t);
+      if (b && MIRROR[type] && !b.links[MIRROR[type]].includes(from)) { b.links[MIRROR[type]].push(from); save(b); }
+      console.log(`${from} ${type} ${t}${b && MIRROR[type] ? `  (and ${t} ${MIRROR[type]} ${from})` : ''}`);
+    }
+    save(a);
+  },
+
+  unlink(args, opts) {
+    const { byId } = homeOnly(opts);
+    const [from, type, ...to] = args;
+    if (!from || !LINK_TYPES.includes(type) || !to.length) throw new Error(`usage: larp unlink <id> <${LINK_TYPES.join('|')}> <id> [<id>…]`);
+    const a = need(byId, from);
+    for (const t of to) {
+      a.links[type] = a.links[type].filter((x) => x !== t);
+      const b = byId.get(t);
+      if (b && MIRROR[type]) { b.links[MIRROR[type]] = b.links[MIRROR[type]].filter((x) => x !== from); save(b); }
+      console.log(`removed ${from} ${type} ${t}`);
+    }
+    save(a);
+  },
+
+  supersede(args, opts) {
+    const [oldId, newId] = args;
+    if (!oldId || !newId) throw new Error('usage: larp supersede <old id> <new id>   (the new atom replaces the old; the old stays for history)');
+    commands.link([newId, 'supersedes', oldId], opts);
+    console.log(`${oldId} now drops out of briefs; ${newId} takes its place.`);
+  },
+
+  distill(args, opts) {
+    const { home, atoms, byId, C } = homeOnly(opts);
+    const all = opts.all !== undefined;
+    const laws = atoms.filter((a) => a.kind === 'law' && a.status !== 'retired' && !a.links.superseded_by.length);
+    const projects = [...new Set(atoms.flatMap((a) => a.projects))].map((p) => p.toLowerCase());
+    const ruleText = (l) => { let t = `${l.title}. ${l.title}. ${l.body.replace(/\([^()]*\)/g, ' ')}`.toLowerCase(); for (const p of projects) t = t.split(p).join(' '); return t; };
+    if (all) {
+      const threshold = +(opts.threshold || .3);
+      const lv = vectors(laws, ruleText, C);
+      const pairs = [];
+      for (let i = 0; i < laws.length; i++) for (let j = i + 1; j < laws.length; j++) {
+        if (laws[i].links.related.includes(laws[j].id) || laws[j].links.related.includes(laws[i].id)) continue;
+        const sim = cosine(lv[i], lv[j]);
+        if (sim >= threshold) pairs.push({ a: laws[i], b: laws[j], sim });
+      }
+      if (!pairs.length) return console.log(`No two laws look alike above ${threshold} (--threshold to adjust).`);
+      console.log(`# Laws that may say the same thing (${pairs.length})\n\nFor each pair: if it's one rule, keep the stronger and \`larp supersede <weaker> <stronger>\`; if they're siblings, \`larp link <a> related <b>\` and they stop showing here.\n`);
+      for (const { a, b, sim } of pairs.sort((x, y) => y.sim - x.sim).slice(0, +(opts.n || 15))) {
+        console.log(`${sim.toFixed(2)}  ${badge(a)}${a.id}\n      ${firstSentence(a.body)}\n      ${badge(b)}${b.id}\n      ${firstSentence(b.body)}\n`);
+      }
+      return;
+    }
+    const threshold = +(opts.threshold || .3);
+    const cases = atoms.filter((a) => a.kind === 'case' && a.status !== 'retired' && !a.links.example_of.length);
+    if (!cases.length) return console.log('Every case is linked to a law. Try `larp distill --all` to look for laws that say the same thing.');
+    const vec = vectors([...cases, ...laws], (x) => (x.kind === 'case' ? caseText(x) : `${x.title} ${x.body}`), C);
+    const cv = vec.slice(0, cases.length), lv = vec.slice(cases.length);
+    // group cases: union-find over pairs above the threshold
+    const parent = cases.map((_, i) => i);
+    const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+    for (let i = 0; i < cases.length; i++) for (let j = i + 1; j < cases.length; j++) {
+      if (cosine(cv[i], cv[j]) >= threshold) parent[find(i)] = find(j);
+    }
+    const groups = new Map();
+    cases.forEach((c, i) => (groups.get(find(i)) || groups.set(find(i), []).get(find(i))).push(i));
+    const nearestLaw = (idx) => {
+      let best = null;
+      laws.forEach((l, k) => { const s = idx.reduce((sum, i) => sum + cosine(cv[i], lv[k]), 0) / idx.length; if (!best || s > best.s) best = { l, s }; });
+      return best;
+    };
+    let shown = 0;
+    for (const idx of [...groups.values()].sort((x, y) => y.length - x.length)) {
+      const group = idx.map((i) => cases[i]);
+      const near = nearestLaw(idx);
+      const shared = conceptsIn(group.map(caseText).join(' '), C).filter((c) => group.every((g) => conceptsIn(caseText(g), C).includes(c)));
+      shown++;
+      if (near && near.s >= .28) {
+        console.log(`\n## ${group.length > 1 ? `${group.length} cases` : '1 case'} that ${near.l.id} already covers (similarity ${near.s.toFixed(2)})\n`);
+        for (const c of group) console.log(`- ${c.id}${quotes(c)[0] ? `: "${quotes(c)[0]}"` : ''}`);
+        console.log(`  larp link ${group.map((c) => c.id).join(' ')} … — run once per case: larp link <case> example_of ${near.l.id}`);
+      } else if (group.length > 1) {
+        console.log(`\n## A new law in the making: ${group.length} cases${shared.length ? ` about ${shared.slice(0, 4).join(', ')}` : ''}\n`);
+        for (const c of group) console.log(`- ${c.id}${quotes(c)[0] ? `: "${quotes(c)[0]}"` : ''}`);
+        if (opts.write !== undefined) {
+          const title = `Draft from ${group.length} cases: ${group[0].title}`.slice(0, 90);
+          const slug = slugify(group[0].title);
+          const dir = join(home.root, 'atoms', 'laws', opts.domain || 'general');
+          mkdirSync(dir, { recursive: true });
+          const path = join(dir, `${slug}.md`);
+          const id = `${opts.domain || 'general'}.${slug}`;
+          if (byId.has(id) || existsSync(path)) { console.log(`  (a draft already exists: ${id})`); continue; }
+          writeFileSync(path, serialise({ id, kind: 'law', title, domain: opts.domain || 'general', status: 'draft', since: today(), keywords: [], projects: [...new Set(group.flatMap((c) => c.projects))], force: 'default', scope: 'universal', basis: 'taste', links: { derived_from: group.map((c) => c.id) },
+            body: `Write the rule these cases share in one or two sentences, then what was rejected and what won. Set force, scope and basis, rename the title, then ask the owner to approve it.\n\nWhat the owner said:\n\n${group.flatMap(quotes).map((q) => `> ${q}`).join('\n>\n')}` }));
+          for (const c of group) { c.links.example_of.push(id); save(c); }
+          console.log(`  wrote draft ${id} (${path})`);
+        } else console.log('  Run again with --write [--domain d] to create a draft law from them.');
+      } else {
+        console.log(`\n## A case with no law yet\n\n- ${group[0].id}${quotes(group[0])[0] ? `: "${quotes(group[0])[0]}"` : ''}\n  One case is not a pattern yet. Link it if a law fits (nearest: ${near?.l.id || 'none'}), or wait for another like it.`);
+      }
+    }
+    if (!shown) console.log('Nothing to distill.');
+  },
+
   stats(args, opts) {
     const { books, atoms } = open(opts);
     for (const b of books) {
@@ -253,6 +453,14 @@ Read
 Grow
   larp capture --said "…" --shown "…" [--verdict praise|reject] [--project P] [--law id] <title>
   larp new <kind> [--domain d] [--force f --scope s --basis b] <title>
+Review
+  larp review                 drafts to approve, unlinked cases, contradictions
+  larp approve <id>…          larp retire <id> [--reason "…"]
+  larp set <id> <field> <value>         title|status|force|scope|basis|domain|since|confidence|keywords|projects|sources
+  larp link <id> <type> <id>…           derived_from|example_of|related|supersedes|superseded_by|amends|exception_to|contradicts
+  larp unlink <id> <type> <id>…         larp supersede <old> <new>
+  larp distill [--write] [--domain d]   group unlinked cases; find their law or draft one
+  larp distill --all                    find laws whose cases say the same thing
 Maintain
   larp index                  tag atoms, link cases to laws, rebuild views/
   larp check                  broken links, duplicates, contradictions, leaked project facts

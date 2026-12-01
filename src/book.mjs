@@ -58,33 +58,87 @@ function walk(dir) {
     return statSync(p).isDirectory() ? walk(p) : n.endsWith('.md') && n !== 'TEMPLATE.md' ? [p] : [];
   });
 }
-const parseValue = (v) => {
-  v = v.trim();
-  if (v.startsWith('[') && v.endsWith(']')) return v.slice(1, -1).split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
-  if (v.startsWith('"') && v.endsWith('"')) { try { return JSON.parse(v); } catch { return v.slice(1, -1); } }
-  return v.replace(/^'|'$/g, '');
-};
-export function parseAtom(path) {
-  const text = readFileSync(path, 'utf8');
-  const m = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
-  if (!m) throw new Error(`${path}: no header`);
-  const meta = { links: {} };
-  let inLinks = false;
-  for (const line of m[1].split('\n')) {
-    if (!line.trim()) continue;
-    if (/^links:\s*$/.test(line)) { inLinks = true; continue; }
-    const nested = line.match(/^\s+(\w+):\s*(.*)$/);
-    if (inLinks && nested) { meta.links[nested[1]] = parseValue(nested[2]); continue; }
-    inLinks = false;
-    const kv = line.match(/^(\w+):\s*(.*)$/);
-    if (kv) meta[kv[1]] = parseValue(kv[2]);
+// ---------- header: a small, strict subset of YAML ----------
+// scalars (plain, "double" or 'single' quoted), inline lists [a, "b, c"], block lists (- item),
+// and one nested map (links:). Comments (# …) outside quotes are ignored.
+function splitInline(src) {
+  const out = []; let cur = '', q = null;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (q) { cur += c; if (c === '\\' && q === '"') { cur += src[++i] ?? ''; continue; } if (c === q) q = null; continue; }
+    if (c === '"' || c === "'") { q = c; cur += c; continue; }
+    if (c === ',') { out.push(cur); cur = ''; continue; }
+    cur += c;
   }
-  for (const t of LINK_TYPES) meta.links[t] ??= [];
-  meta.keywords ??= []; meta.projects ??= [];
-  return { ...meta, body: m[2].replace(/<!--[\s\S]*?-->/g, '').trim(), path };
+  if (q) throw new Error(`unclosed quote in [${src}]`);
+  if (cur.trim() || out.length) out.push(cur);
+  return out.map((x) => unquote(x.trim())).filter((x) => x !== '');
 }
-const list = (a) => `[${(a || []).join(', ')}]`;
-const scalar = (v) => (/[:#\[\]{}"]/.test(String(v)) ? JSON.stringify(String(v)) : v);
+function stripComment(v) {
+  let q = null;
+  for (let i = 0; i < v.length; i++) {
+    const c = v[i];
+    if (q) { if (c === '\\' && q === '"') i++; else if (c === q) q = null; continue; }
+    if (c === '"' || c === "'") q = c;
+    else if (c === '#' && (i === 0 || /\s/.test(v[i - 1]))) return v.slice(0, i);
+  }
+  return v;
+}
+function unquote(v) {
+  if (v.length >= 2 && v.startsWith('"') && v.endsWith('"')) return JSON.parse(v);
+  if (v.length >= 2 && v.startsWith("'") && v.endsWith("'")) return v.slice(1, -1).replace(/''/g, "'");
+  return v;
+}
+function parseValue(raw) {
+  const v = stripComment(raw).trim();
+  if (v.startsWith('[')) {
+    if (!v.endsWith(']')) throw new Error(`unclosed list: ${v}`);
+    return splitInline(v.slice(1, -1));
+  }
+  return unquote(v);
+}
+export function parseHeader(src, where = 'header') {
+  const meta = {};
+  const lines = src.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim() || /^\s*#/.test(line)) continue;
+    const kv = line.match(/^([A-Za-z_][\w-]*):(?:\s+(.*)|\s*)$/);
+    if (!kv) throw new Error(`${where}: can't read line ${i + 1}: ${line}`);
+    const [, key, rest = ''] = kv;
+    if (rest.trim()) { meta[key] = parseValue(rest); continue; }
+    // block: nested map or block list
+    const block = [];
+    while (i + 1 < lines.length && (/^\s+\S/.test(lines[i + 1]) || !lines[i + 1].trim())) block.push(lines[++i]);
+    const items = block.filter((l) => l.trim() && !/^\s*#/.test(l));
+    if (items.length && items.every((l) => /^\s+-\s/.test(l))) meta[key] = items.map((l) => parseValue(l.replace(/^\s+-\s/, '')));
+    else {
+      const map = {};
+      for (const l of items) {
+        const m = l.match(/^\s+([A-Za-z_][\w-]*):(?:\s+(.*)|\s*)$/);
+        if (!m) throw new Error(`${where}: can't read "${l.trim()}" under ${key}`);
+        map[m[1]] = m[2] ? parseValue(m[2]) : [];
+      }
+      meta[key] = map;
+    }
+  }
+  return meta;
+}
+export function parseAtom(path) {
+  const text = readFileSync(path, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const m = text.match(/^---\n([\s\S]*?)\n---[ \t]*(?:\n([\s\S]*))?$/);
+  if (!m) throw new Error(`${path}: no header (the file must start with a --- block)`);
+  const meta = parseHeader(m[1], path);
+  meta.links = typeof meta.links === 'object' && !Array.isArray(meta.links) ? meta.links : {};
+  for (const t of LINK_TYPES) meta.links[t] = [].concat(meta.links[t] ?? []);
+  for (const k of ['keywords', 'projects', 'sources']) if (meta[k] != null) meta[k] = [].concat(meta[k]);
+  meta.keywords ??= []; meta.projects ??= [];
+  for (const k of ['id', 'kind', 'title', 'status']) if (meta[k] != null) meta[k] = String(meta[k]);
+  return { ...meta, body: (m[2] || '').replace(/<!--[\s\S]*?-->/g, '').trim(), path };
+}
+const needsQuote = (v) => v === '' || /^[\s"'\[\]{}>|*&!%@`#-]|[:#,\[\]]|\s$/.test(v) || /^(true|false|null|yes|no|~|\d[\d.eE+-]*)$/i.test(v);
+const scalar = (v) => (needsQuote(String(v)) ? JSON.stringify(String(v)) : String(v));
+const list = (a) => `[${(a || []).map((x) => (needsQuote(String(x)) || String(x).includes(' ') && /[,]/.test(String(x)) ? JSON.stringify(String(x)) : String(x))).join(', ')}]`;
 export function serialise(a) {
   const head = [
     `id: ${a.id}`, `kind: ${a.kind}`, `title: ${scalar(a.title)}`,

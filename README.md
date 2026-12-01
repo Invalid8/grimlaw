@@ -44,6 +44,12 @@ larp show <id>
 larp capture --said "feels too fady" --shown "crossfade between steps" --verdict reject --law motion.fluid-over-fady "Onboarding buttons"
 larp new law --domain motion --force always --scope universal --basis taste "Fluid over fady"
 
+larp review                # drafts waiting for you, unlinked cases, contradictions
+larp approve <id>          # also: larp retire <id> --reason "…", larp set <id> force always
+larp link <id> related <id> # also: unlink, supersede <old> <new>; pairs are mirrored for you
+larp distill [--write]     # group cases that say the same thing; find their law or draft one
+larp distill --all         # find laws that say the same thing
+
 larp index                 # tag atoms, link cases to laws, rebuild views/ (INDEX.md, laws.md, graph.json)
 larp check                 # broken links, duplicates, contradictions, project facts leaking into universal laws
 larp eval                  # search recall against your exam
@@ -90,7 +96,6 @@ larp brief --book examples/demo-book "onboarding transitions for a mobile app"
 
 - An MCP server, for agents without a shell
 - A browsable HTML view of a book
-- `larp distill`: propose laws when several cases say the same thing
 - Shareable packs
 
 MIT licensed.
