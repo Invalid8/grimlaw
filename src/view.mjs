@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 
 const here = (p) => new URL(p, import.meta.url);
-const read = (p) => readFileSync(here(p), 'utf8');
+const read = (p) => readFileSync(here(p), 'utf8').replace(/\r\n/g, '\n');
 const inline = (p) => read(p).replace(/^import .*\n/gm, '').replace(/^export /gm, '');
 const font = (family, file) => `@font-face{font-family:"${family}";src:url(data:font/woff2;base64,${readFileSync(here(file)).toString('base64')}) format("woff2");font-weight:100 900;font-display:swap}`;
 
