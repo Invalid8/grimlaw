@@ -87,6 +87,10 @@ function md(src) {
   }).join('');
 }
 
+const LAYERS = ['laws', 'cases', 'links', 'lenses'];
+const PANES = { filters: [200, 380], list: [300, 760] };
+let graph;
+
 document.addEventListener('alpine:init', () => {
   Alpine.directive('icon', (el, { expression }, { evaluateLater, effect }) => {
     const get = evaluateLater(expression);
@@ -99,7 +103,9 @@ document.addEventListener('alpine:init', () => {
     kinds: KINDS,
     forces: FORCES,
     mode: 'library',
+    home: 'library',
     reviewReady: false,
+    g: { sel: '', hide: [], zoom: 100, tip: false, over: null, card: { x: 0, y: 0 } },
     kind: 'law',
     sel: '',
     f: { law: { force: '', domain: '' }, case: { verdict: '', project: '' }, lens: { runs: '' }, knowledge: { domain: '', confidence: '' }, reference: { domain: '' } },
@@ -118,7 +124,9 @@ document.addEventListener('alpine:init', () => {
     init() {
       byIdTitle = (id) => this.get(id)?.title || '';
       hrefOf = (id) => this.href(id);
+      for (const k in PANES) this.sizePane(k, +localStorage.getItem('larp-pane-' + k), false);
       history.scrollRestoration = 'manual';
+      this.$watch('mode', (m) => { if (m === 'library' || m === 'graph') this.home = m; });
       this.route();
       if (location.hash !== this.url) history.replaceState({ larp: true }, '', this.url);
       addEventListener('popstate', () => { this.route(); this.restoreScroll(history.state?.scroll); });
@@ -398,6 +406,7 @@ document.addEventListener('alpine:init', () => {
     },
     get url() {
       if (this.mode === 'edit') return `#/edit/${encodeURIComponent(this.edId)}`;
+      if (this.mode === 'graph') return this.graphHref(this.g.sel);
       if (this.mode === 'review') return '#/review' + (this.rv.kind && this.rv.id ? `/${this.rv.kind}/${encodeURIComponent(this.rv.id)}` : '');
       const q = new URLSearchParams(Object.entries(this.f[this.kind]).filter(([, v]) => v)).toString();
       return `#/${SLUG[this.kind]}${this.sel ? '/' + encodeURIComponent(this.sel) : ''}${q ? '?' + q : ''}`;
@@ -405,6 +414,7 @@ document.addEventListener('alpine:init', () => {
     get pageTitle() {
       if (this.mode === 'edit') return `Edit ${this.get(this.edId)?.title || ''} · larp`;
       if (this.mode === 'review') { const it = this.rvItem; return `${it ? (it.a || it.f.mine).title + ' · ' : ''}Review · larp`; }
+      if (this.mode === 'graph') return `${this.g.sel ? this.get(this.g.sel).title : 'Graph'} · ${this.book.title}`;
       return `${this.sel && this.current ? this.current.title : this.listTitle} · ${this.book.title}`;
     },
     scrolls() {
@@ -460,6 +470,14 @@ document.addEventListener('alpine:init', () => {
         this.projectDraft = null;
         return;
       }
+      if (parts[0] === 'graph') {
+        this.mode = 'graph';
+        this.phoneOpen = false;
+        const hidden = new URLSearchParams(query).get('hide') || '';
+        this.g.hide = LAYERS.filter((l) => hidden.split(',').includes(l));
+        this.g.sel = this.graphData.near[parts[1]] ? parts[1] : '';
+        return;
+      }
       const legacy = parts.length === 1 && this.get(parts[0]);
       if (legacy) { location.replace(this.href(parts[0])); return; }
       this.mode = 'library';
@@ -473,6 +491,7 @@ document.addEventListener('alpine:init', () => {
     open(id) {
       const a = this.get(id);
       if (!a) return;
+      if (this.mode === 'graph' && this.graphData.near[id]) { this.search.open = false; this.pickNode(id); return; }
       this.mode = 'library';
       this.kind = a.kind;
       if (!this.shown.some((x) => x.id === id)) this.clearFilters(false);
@@ -578,7 +597,7 @@ document.addEventListener('alpine:init', () => {
       return { label: `${at} of ${total}`, pct: at / total * 100 };
     },
     enterReview() { this.mode = 'review'; this.rv.kind = ''; this.rv.id = ''; this.note = ''; this.phoneOpen = false; this.go(true); this.restoreScroll(); },
-    leaveReview() { this.mode = 'library'; this.phoneOpen = !!this.sel; this.go(true); this.restoreScroll(); },
+    leaveReview() { this.mode = this.home; this.phoneOpen = this.home === 'library' && !!this.sel; this.go(true); this.restoreScroll(); },
     draftMeta(a) { const n = (a.links.derived_from || []).length; return [a.kind === 'law' ? a.force || 'no strength' : a.kind, a.kind === 'law' ? scopeLabel(a.scope) : '', n ? plural(n, NOUN.case) : ''].filter(Boolean).join(' · '); },
     draftView(a) { return this.memo('draft:' + a.id, () => this.draftOf(a)); },
     draftOf(a) {
@@ -597,6 +616,100 @@ document.addEventListener('alpine:init', () => {
       const extra = a && a.scope && a.scope !== 'universal' && !media.includes(a.scope) ? [a.scope] : [];
       return ['universal', ...media, ...extra];
     },
+
+    sizePane(k, width, save = true) {
+      const [min, max] = PANES[k], root = document.documentElement.style;
+      width ? root.setProperty(`--${k}-w`, Math.round(Math.max(min, Math.min(max, width))) + 'px') : root.removeProperty(`--${k}-w`);
+      if (save) width ? localStorage.setItem('larp-pane-' + k, width) : localStorage.removeItem('larp-pane-' + k);
+    },
+    dragPane(e, k) {
+      if (e.button) return;
+      const grip = e.currentTarget, from = e.clientX - document.querySelector('.' + k).offsetWidth;
+      const move = (m) => this.sizePane(k, m.clientX - from);
+      grip.setPointerCapture(e.pointerId);
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('lostpointercapture', () => grip.removeEventListener('pointermove', move), { once: true });
+    },
+    nudgePane(e, k) {
+      const by = { ArrowLeft: -24, ArrowRight: 24 }[e.key];
+      if (by) { e.preventDefault(); this.sizePane(k, document.querySelector('.' + k).offsetWidth + by); }
+    },
+    setMode(m) { if (m === this.mode) return; this.mode = m; this.phoneOpen = false; this.cameFromHere = true; this.go(true); this.restoreScroll(); },
+    get graphData() { return this.memo('graph', () => this.graphOf()); },
+    graphOf() {
+      const laws = this.atoms.filter((a) => a.kind === 'law' && this.live(a)), lenses = this.atoms.filter((a) => a.kind === 'lens' && this.live(a));
+      const near = Object.fromEntries([...laws, ...lenses].map((a) => [a.id, []])), isLaw = new Set(laws.map((a) => a.id));
+      const edges = [], taught = new Map();
+      const join = (a, b) => { if (a === b || near[a].includes(b)) return; near[a].push(b); near[b].push(a); edges.push([a, b]); };
+      for (const a of laws) {
+        for (const id of Object.values(a.links).flat()) if (isLaw.has(id)) join(a.id, id);
+        for (const c of this.casesOf(a)) taught.set(c.id, [...(taught.get(c.id) || []), a.id]);
+      }
+      for (const [id, ids] of taught) { near[id] = []; for (const law of ids) join(id, law); }
+      for (const l of lenses) for (const id of l.links.derived_from || []) if (isLaw.has(id)) join(l.id, id);
+      const order = this.book.domains, names = [...new Set(laws.map((a) => a.domain || 'general'))];
+      names.sort((x, y) => ((order.indexOf(x) + 1) || 999) - ((order.indexOf(y) + 1) || 999) || x.localeCompare(y));
+      return {
+        near, edges,
+        domains: names.map((domain) => ({ domain, laws: laws.filter((a) => (a.domain || 'general') === domain).map((a) => ({ id: a.id, title: a.title, force: a.force, cases: this.casesOf(a).length })) })),
+        cases: [...taught].map(([id, ids]) => ({ id, title: this.get(id).title, laws: ids })),
+        lenses: lenses.map((a) => ({ id: a.id, title: a.title, always: this.value(a, 'runs') === 'always' })).sort((a, b) => b.always - a.always),
+      };
+    },
+    layerOn(l) { return !this.g.hide.includes(l); },
+    toggleLayer(l) { this.g.hide = this.layerOn(l) ? [...this.g.hide, l] : this.g.hide.filter((x) => x !== l); this.go(false); },
+    graphHref(id) { const hide = this.g.hide.length ? '?hide=' + this.g.hide.join(',') : ''; return `#/graph${id ? '/' + encodeURIComponent(id) : ''}${hide}`; },
+    openGraph(el) {
+      if (this.mode !== 'graph') return;
+      graph ||= createGraph(el, {
+        onPick: (id) => this.pickNode(id),
+        onHover: (n) => { this.g.over = n; },
+        onMove: ({ zoom }) => { this.g.zoom = zoom; },
+      });
+      graph.setData(this.graphData);
+      graph.set({ selected: this.g.sel, layers: Object.fromEntries(LAYERS.map((l) => [l, this.layerOn(l)])) });
+    },
+    pickNode(id) { this.g.over = null; if (id === this.g.sel) return; this.g.sel = id; this.closeTip(); this.cameFromHere = true; this.go(true); },
+    placeCard(card) {
+      if (!this.g.sel || this.mode !== 'graph') { graph?.set({ anchor: null }); return; }
+      const at = graph.place(this.g.sel);
+      if (!at) return;
+      if (innerWidth <= 640) { graph.set({ anchor: null }); graph.reveal(this.g.sel, card.offsetHeight); return; }
+      const cw = card.offsetWidth, ch = card.offsetHeight, left = at.x > at.w / 2 ? at.x - at.r - 34 - cw : at.x + at.r + 34;
+      this.moveCard(card, left, at.y - ch * .28);
+    },
+    moveCard(card, x, y) {
+      const { offsetWidth: w, offsetHeight: h, offsetParent: box } = card;
+      this.g.card = { x: Math.round(Math.max(12, Math.min(box.clientWidth - w - 12, x))), y: Math.round(Math.max(12, Math.min(box.clientHeight - h - 12, y))) };
+      graph.set({ anchor: { ...this.g.card, w, h } });
+    },
+    dragCard(e) {
+      if (e.button || e.target.closest('button') || innerWidth <= 640) return;
+      const card = e.currentTarget.parentElement, grip = e.currentTarget, from = { x: e.clientX - this.g.card.x, y: e.clientY - this.g.card.y };
+      const move = (m) => this.moveCard(card, m.clientX - from.x, m.clientY - from.y);
+      grip.setPointerCapture(e.pointerId);
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('lostpointercapture', () => grip.removeEventListener('pointermove', move), { once: true });
+    },
+    get cardHtml() { const a = this.get(this.g.sel); return a ? this.memo('card:' + this.graphHref(a.id), () => this.cardOf(a)) : ''; },
+    cardOf(a) {
+      const near = this.graphData.near[a.id].map((id) => this.get(id)), laws = near.filter((x) => x.kind === 'law'), lenses = near.filter((x) => x.kind === 'lens');
+      const rows = (title, list) => list.length ? `<div class="g-links"><span class="mono">${esc(title)}</span>${list.map((x) => `<a href="${esc(this.graphHref(x.id))}"><span class="dot ${x.kind === 'law' ? 'c-' + esc(x.force) : 'hollow'}"></span><span>${esc(x.title)}</span></a>`).join('')}</div>` : '';
+      const said = a.kind === 'case' ? a : this.casesOf(a).find((c) => this.quotes(c).length);
+      const verdict = this.value(a, 'verdict');
+      const eyebrow = a.kind === 'law' ? [a.domain || 'general', a.force, scopeLabel(a.scope)] : a.kind === 'case' ? ['case', date(a.since), verdict === 'reject' ? 'rejected' : verdict === 'praise' ? 'praised' : ''] : ['lens', this.value(a, 'runs') === 'always' ? 'on every task' : 'when it fits'];
+      return `<div class="g-head"><span class="mono">${esc(eyebrow.filter(Boolean).join(' · '))}</span><h2>${esc(a.title)}</h2></div>`
+        + `<div class="g-rule">${a.kind === 'law' ? this.law(a).rule : a.kind === 'case' ? esc(this.screenOf(a)) : this.lensView(a).intro}</div>`
+        + (said && this.quotes(said).length ? `<div class="g-said"><span class="q">${esc(clip(this.quotes(said)[0], 140))}</span>${a.kind === 'case' ? '' : `<a href="${esc(this.graphHref(said.id))}">${esc([said.title, date(said.since)].filter(Boolean).join(' · '))}</a>`}</div>` : '')
+        + rows(a.kind === 'law' ? plural(laws.length, ['linked law', 'linked laws']) : `${a.kind === 'case' ? 'taught' : 'guards'} ${plural(laws.length, NOUN.law)}`, laws)
+        + rows(`checked by ${plural(lenses.length, ['lens', 'lenses'])}`, lenses)
+        + `<a class="btn" href="${esc(this.href(a.id))}">Open in Library ${svg('arrow-up-right', 13)}</a>`;
+    },
+    get overMeta() { const a = this.g.over && this.get(this.g.over.id); return !a ? '' : a.kind === 'case' ? ['case', date(a.since)].filter(Boolean).join(' · ') : a.kind === 'lens' ? `lens · guards ${plural(this.graphData.near[a.id].length, NOUN.law)}` : [a.force, a.domain, plural(this.casesOf(a).length, NOUN.case)].filter(Boolean).join(' · '); },
+    zoomGraph(by) { by ? graph.zoom(by) : graph.fit(); },
+    showTip() { this.g.tip = true; },
+    firstTip() { if (this.mode === 'graph' && !this.g.sel && !localStorage.getItem('larp-graph-tip')) this.g.tip = true; },
+    closeTip() { if (this.g.tip) localStorage.setItem('larp-graph-tip', 'seen'); this.g.tip = false; },
 
     flash(text, err = false) { this.note = text; this.noteErr = err; },
     async copy(text) {
@@ -702,13 +815,21 @@ document.addEventListener('alpine:init', () => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.search.open ? (this.search.open = false) : this.openSearch(); return; }
       if (e.key === 'Escape' && this.mode === 'edit' && !this.search.open) { if (!this.dirty) this.closeEdit(); return; }
-      if (e.key === 'Escape') { if (this.search.open) return; else if (this.phoneOpen && innerWidth <= 640) this.back(); else if (this.mode === 'review') this.leaveReview(); return; }
+      if (e.key === 'Escape') { if (this.search.open) return; else if (this.phoneOpen && innerWidth <= 640) this.back(); else if (this.mode === 'review') this.leaveReview(); else if (this.mode === 'graph' && this.g.sel) this.pickNode(''); return; }
       if (this.mode === 'edit') {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.save(); }
         return;
       }
       if (typing || this.search.open || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === '/') { e.preventDefault(); this.openSearch(); return; }
+      if (this.mode === 'library' && e.key === 'g') { this.setMode('graph'); return; }
+      if (this.mode === 'graph') {
+        if (e.key === 'l') this.setMode('library');
+        else if (e.key === '+' || e.key === '=') graph.zoom(1.25);
+        else if (e.key === '-') graph.zoom(.8);
+        else if (e.key === '0') graph.fit();
+        return;
+      }
       if (this.mode === 'library') {
         if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); this.move(1); }
         if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); this.move(-1); }

@@ -36,7 +36,11 @@ function openApp(atoms) {
   let app;
   const document = { getElementById: () => ({ textContent: data }), addEventListener: (_, start) => start() };
   const Alpine = { directive() {}, data: (_, make) => { app = make(); } };
-  runInNewContext(readFileSync(new URL('../src/view/app.js', import.meta.url), 'utf8'), { document, Alpine, URL, URLSearchParams });
+  const source = ['graph.js', 'app.js'].map((f) => readFileSync(new URL(`../src/view/${f}`, import.meta.url), 'utf8')).join('');
+  app = null;
+  const context = { document, Alpine, URL, URLSearchParams, Path2D: class { moveTo() {} lineTo() {} bezierCurveTo() {} } };
+  runInNewContext(`${source}\nglobalThis.layout = (data) => layoutGraph(settleDomains(data), data, 1.4);`, context);
+  app.layout = context.layout;
   return app;
 }
 
@@ -67,4 +71,20 @@ test('a changed atom shows everywhere it is used', () => {
   assert.match(app.rowsHtml, /Renamed/);
   assert.match(app.detailHtml(app.get('case.motion-number-1')), /Renamed/);
   assert.equal(law.title, 'law 1');
+});
+
+test('the graph joins laws, cases and lenses by their real links, with no two dots on top of each other', () => {
+  const laws = Array.from({ length: 40 }, (_, i) => atom('law', i, i === 1 ? { related: ['law.motion-number-0'] } : {}));
+  const cases = Array.from({ length: 50 }, (_, i) => atom('case', i, { example_of: [`law.motion-number-${i % 30}`] }));
+  const shared = atom('case', 99, { example_of: ['law.motion-number-2', 'law.motion-number-3'] });
+  const lens = atom('lens', 0, { derived_from: ['law.motion-number-0'] });
+  const app = openApp([...laws, ...cases, shared, lens]);
+  const data = app.graphData;
+  assert.equal(data.edges.length, 1 + 50 + 2 + 1);
+  assert.deepEqual([...data.near[shared.id]], ['law.motion-number-2', 'law.motion-number-3']);
+  assert.ok(data.near['law.motion-number-0'].includes(lens.id));
+  const { nodes, lines } = app.layout(data);
+  assert.equal(lines.length, data.edges.length);
+  assert.equal(nodes.length, 40 + 51 + 1);
+  for (const [i, a] of nodes.entries()) for (const b of nodes.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r, `${a.id} overlaps ${b.id}`);
 });

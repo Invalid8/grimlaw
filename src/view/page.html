@@ -11,14 +11,14 @@
 <body>
 <div class="app" x-data="larp" x-cloak @keydown.window="key($event)" @click="nav($event)">
 
-  <header class="bar" :hidden="mode !== 'library'">
+  <header class="bar" :hidden="mode !== 'library' && mode !== 'graph'">
     <div class="bar-side">
       <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
     </div>
     <div class="bar-center">
       <div class="switcher"><span class="owner" x-text="(book.owner || book.name)[0].toUpperCase()"></span><span x-text="book.title"></span></div>
       <span class="slash">/</span>
-      <div class="switcher"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'library-big'"></svg><span>Library</span></div>
+      <button class="switcher mode-btn" popovertarget="modes" style="anchor-name:--mode-bar" @click="$refs.modes.style.setProperty('--from', '--mode-bar')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="mode === 'graph' ? 'orbit' : 'library-big'"></svg><span x-text="mode === 'graph' ? 'Graph' : 'Library'"></span><svg class="i chev" width="14" height="14" viewBox="0 0 24 24" x-icon="'chevron-down'"></svg></button>
     </div>
     <div class="bar-side end">
       <button class="icon-btn desk-only" @click="openSearch()" aria-label="Search (⌘K)"><svg class="i" width="17" height="17" viewBox="0 0 24 24" x-icon="'search'"></svg></button>
@@ -53,11 +53,48 @@
     </header>
   </template>
 
-  <div class="phone-only switchers" :hidden="mode !== 'library'">
+  <div class="phone-only switchers" :hidden="mode !== 'library' && mode !== 'graph'">
     <div class="switcher"><span class="owner" x-text="(book.owner || book.name)[0].toUpperCase()"></span><span x-text="book.title"></span></div>
     <span class="slash">/</span>
-    <div class="switcher"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'library-big'"></svg><span>Library</span></div>
+    <button class="switcher mode-btn" popovertarget="modes" style="anchor-name:--mode-phone" @click="$refs.modes.style.setProperty('--from', '--mode-phone')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="mode === 'graph' ? 'orbit' : 'library-big'"></svg><span x-text="mode === 'graph' ? 'Graph' : 'Library'"></span><svg class="i chev" width="14" height="14" viewBox="0 0 24 24" x-icon="'chevron-down'"></svg></button>
   </div>
+
+  <nav id="modes" class="modes" popover x-ref="modes" aria-label="Mode" @click="$el.hidePopover()">
+    <template x-for="[m, icon, name, line, key] in [['library', 'library-big', 'Library', 'Read and filter your laws, cases and lenses', 'L'], ['graph', 'orbit', 'Graph', 'See how your laws connect across domains', 'G']]" :key="m">
+      <button :class="{ on: mode === m }" :aria-current="mode === m" @click="setMode(m)">
+        <span class="m-icon"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="icon"></svg></span>
+        <span class="txt"><span class="t"><span x-text="name"></span><span class="pip" x-show="mode === m"></span></span><span class="s" x-text="line"></span></span>
+        <span class="mono s10" x-text="key"></span>
+      </button>
+    </template>
+  </nav>
+
+  <main class="graph" :hidden="mode !== 'graph'" x-init="$watch('mode', () => firstTip()); firstTip()">
+    <canvas role="img" :aria-label="`${count('law')} laws grouped by domain, with the links between them. Use search to open one, or the Library to read them as a list.`" x-effect="openGraph($el)"></canvas>
+    <div class="g-panel g-tools">
+      <template x-for="l in ['laws', 'cases', 'links', 'lenses']" :key="l">
+        <button :class="{ on: layerOn(l) }" :aria-pressed="layerOn(l)" @click="toggleLayer(l)"><svg class="i" width="13" height="13" viewBox="0 0 24 24" x-icon="layerOn(l) ? 'eye' : 'eye-off'"></svg><span x-text="cap(l)"></span></button>
+      </template>
+      <span class="g-rule-v"></span>
+      <button class="g-icon" @click="showTip()" aria-label="How to use the graph"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'info'"></svg></button>
+    </div>
+    <div class="g-panel g-tip" role="status" :hidden="!g.tip"><svg class="i" width="14" height="14" viewBox="0 0 24 24" x-icon="'pointer'"></svg><span>Click a law to see where it came from</span><button class="g-x" @click="closeTip()" aria-label="Dismiss"><svg class="i" width="13" height="13" viewBox="0 0 24 24" x-icon="'x'"></svg></button></div>
+    <div class="g-panel g-legend mono">
+      <template x-for="x in forces" :key="x"><span :class="'c-' + x"><span class="dot"></span><span x-text="x"></span></span></template>
+      <span class="g-rule-v desk-only"></span><span class="desk-only">Size = cases behind a law</span>
+    </div>
+    <div class="g-panel g-zoom">
+      <button @click="zoomGraph(.8)" aria-label="Zoom out"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'minus'"></svg></button>
+      <span class="mono" x-text="g.zoom + '%'"></span>
+      <button @click="zoomGraph(0)" aria-label="Fit everything"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'maximize'"></svg></button>
+      <button @click="zoomGraph(1.25)" aria-label="Zoom in"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'plus'"></svg></button>
+    </div>
+    <div class="g-over" :hidden="!g.over" :style="g.over && (g.over.x > g.over.w - 300 ? `right:${g.over.w - g.over.x + g.over.r + 12}px;top:${g.over.y}px` : `left:${g.over.x + g.over.r + 12}px;top:${g.over.y}px`)"><span x-text="g.over && get(g.over.id).title"></span><span class="mono s10" x-text="overMeta"></span></div>
+    <article class="g-card" :hidden="!g.sel" :style="`left:${g.card.x}px;top:${g.card.y}px`" x-effect="cardHtml; mode; $nextTick(() => placeCard($el))">
+      <div class="g-bar" @pointerdown="dragCard($event)"><svg class="i" width="18" height="18" viewBox="0 0 24 24" x-icon="'grip-horizontal'"></svg><button class="g-x" @click="pickNode('')" aria-label="Close (Esc)"><svg class="i" width="14" height="14" viewBox="0 0 24 24" x-icon="'x'"></svg></button></div>
+      <div class="g-body" x-effect="paint($el, cardHtml)"></div>
+    </article>
+  </main>
 
   <main class="body" :hidden="mode !== 'library'">
     <nav class="filters" aria-label="Filters">
@@ -70,6 +107,7 @@
       <div class="groups-in" x-effect="paint($el, filtersHtml)" @click="filtered($event)"></div>
     </nav>
 
+    <div class="grip" role="separator" aria-orientation="vertical" aria-label="Resize the filters" tabindex="0" @pointerdown="dragPane($event, 'filters')" @keydown="nudgePane($event, 'filters')" @dblclick="sizePane('filters', 0)"></div>
     <template x-if="bookEmpty">
       <section class="empty-state">
         <div class="empty-icon"><svg class="i" width="24" height="24" viewBox="0 0 24 24" x-icon="'book-marked'"></svg></div>
@@ -104,6 +142,10 @@
           <div class="rows-in" x-effect="paint($el, rowsHtml, currentId)" @click="picked($event)"></div>
         </div>
       </section>
+    </template>
+
+    <template x-if="!bookEmpty">
+      <div class="grip" role="separator" aria-orientation="vertical" aria-label="Resize the list" tabindex="0" @pointerdown="dragPane($event, 'list')" @keydown="nudgePane($event, 'list')" @dblclick="sizePane('list', 0)"></div>
     </template>
 
     <template x-if="!bookEmpty && current">

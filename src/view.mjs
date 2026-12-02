@@ -8,7 +8,7 @@ const font = (family, file) => `@font-face{font-family:"${family}";src:url(data:
 const parts = () => ({
   page: read('./view/page.html'),
   style: read('./view/style.css'),
-  app: read('./view/app.js'),
+  app: read('./view/graph.js') + read('./view/app.js'),
   alpine: read('../assets/vendor/alpine.min.js'),
   icons: JSON.parse(read('./view/icons.json')),
   fonts: font('Inter', '../assets/fonts/inter.woff2') + font('JetBrains Mono', '../assets/fonts/jetbrains-mono.woff2'),
