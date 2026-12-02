@@ -1,5 +1,23 @@
 const DATA = JSON.parse(document.getElementById('larp-data').textContent);
 const ICONS = DATA.icons;
+const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.values(o).forEach(freeze); Object.freeze(o); } return o; };
+
+let ATOMS = [], BY_ID = new Map(), CASES = new Map(), CITED = new Map(), AMENDED = new Map();
+const cache = new Map();
+function load(list) {
+  ATOMS = freeze(list);
+  BY_ID = new Map(ATOMS.map((a) => [a.id, a]));
+  CASES = new Map(); CITED = new Map(); AMENDED = new Map();
+  const push = (map, key, v) => { const l = map.get(key); if (!l) map.set(key, [v]); else if (!l.includes(v)) l.push(v); };
+  for (const a of ATOMS) {
+    if (a.kind === 'law') for (const id of a.links.derived_from || []) if (BY_ID.get(id)?.kind === 'case') push(CASES, a.id, BY_ID.get(id));
+    if (a.kind === 'law') for (const id of Object.values(a.links).flat()) if (id !== a.id) push(CITED, id, a);
+    for (const id of a.links.amends || []) push(AMENDED, id, a.id);
+  }
+  for (const a of ATOMS) if (a.kind === 'case') for (const id of a.links.example_of || []) push(CASES, id, a);
+  cache.clear();
+}
+load(DATA.atoms);
 const FORCES = ['never', 'always', 'default', 'maybe', 'spec'];
 const KINDS = [['law', 'Laws'], ['case', 'Cases'], ['lens', 'Lenses'], ['knowledge', 'Knowledge'], ['reference', 'Refs']];
 const KIND_TITLE = { law: 'Laws', case: 'Cases', lens: 'Lenses', knowledge: 'Knowledge', reference: 'References' };
@@ -21,6 +39,24 @@ const date = (s, year = true) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s |
 const firstSentence = (s) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return (t.match(/^.{12,220}?[.!?](\s|$)/) || [t.slice(0, 160)])[0].trim(); };
 const scopeLabel = (s) => !s || s === 'universal' ? 'universal' : s.replace(/^project:/, '');
 const domainLabel = (d) => cap(d || 'general');
+const svg = (name, size, cls = '') => `<svg class="i${cls ? ' ' + cls : ''}" width="${size}" height="${size}" viewBox="0 0 24 24">${ICONS[name] || ICONS.hash}</svg>`;
+const onScreen = (sel) => [...document.querySelectorAll(sel)].find((el) => el.checkVisibility());
+function paint(el, html, on) {
+  el._x_ignoreMutationObserver = true;
+  if (el.larpHtml !== html) {
+    const { key, v } = el.contains(document.activeElement) ? document.activeElement.dataset : {};
+    el.innerHTML = html;
+    el.larpHtml = html;
+    if (key) [...el.querySelectorAll('[data-key]')].find((x) => x.dataset.key === key && x.dataset.v === v)?.focus({ preventScroll: true });
+  }
+  if (on === undefined) return;
+  el.querySelector('.on')?.classList.remove('on');
+  if (on) el.querySelector(`[data-id="${CSS.escape(on)}"]`)?.classList.add('on');
+}
+const section = (head, body, cls = '') => `<div class="section${cls}"><span class="mono">${esc(head)}</span>${body}</div>`;
+const prose = (size, html) => `<div class="prose ${size}">${html}</div>`;
+const tags = (list) => `<div class="tags">${list.map((t) => `<span class="tag mono${t.cls ? ' ' + t.cls : ''}">${esc(t.t)}</span>`).join('')}</div>`;
+const head = (eyebrow, title, size, extra = '') => `<div class="head g12"><span class="crumbs mono">${esc(eyebrow)}</span><h1 class="${size}">${esc(title)}</h1>${extra}</div>`;
 const host = (u) => { try { const x = new URL(u); return (x.host + x.pathname).replace(/\/$/, '').replace(/^www\./, ''); } catch { return u; } };
 
 function sections(body) {
@@ -59,11 +95,11 @@ document.addEventListener('alpine:init', () => {
 
   Alpine.data('larp', () => ({
     book: DATA.book,
-    atoms: DATA.atoms,
-    pos: Object.fromEntries(DATA.atoms.map((a, i) => [a.id, i])),
+    ver: 0,
     kinds: KINDS,
     forces: FORCES,
     mode: 'library',
+    reviewReady: false,
     kind: 'law',
     sel: '',
     f: { law: { force: '', domain: '' }, case: { verdict: '', project: '' }, lens: { runs: '' }, knowledge: { domain: '', confidence: '' }, reference: { domain: '' } },
@@ -89,26 +125,30 @@ document.addEventListener('alpine:init', () => {
       let idle;
       addEventListener('scroll', () => { clearTimeout(idle); idle = setTimeout(() => history.replaceState({ ...history.state, larp: true, scroll: this.scrolls() }, ''), 150); }, { capture: true, passive: true });
       this.restoreScroll(history.state?.scroll);
+      const whenIdle = window.requestIdleCallback || setTimeout;
+      whenIdle(() => { this.reviewReady = true; });
       Alpine.effect(() => { document.title = this.pageTitle; });
       this.$watch('search.open', (open) => { const d = this.$refs.palette; if (open && !d.open) d.showModal(); else if (!open && d.open) d.close(); });
       if (location.protocol.startsWith('http')) fetch('api/me').then((r) => r.ok ? r.json() : {}).then((me) => { this.owner = !!me.owner; }).catch(() => {});
     },
 
-    get(id) { return this.atoms[this.pos[id]]; },
-    icon: (name) => name,
+    get atoms() { void this.ver; return ATOMS; },
+    get(id) { void this.ver; return BY_ID.get(id); },
+    memo(key, fn) { const k = this.ver + '|' + key; if (!cache.has(k)) cache.set(k, freeze(fn())); return cache.get(k); },
+    replace(changes) { load(ATOMS.map((a) => changes[a.id] ? { ...a, ...changes[a.id](a) } : a)); this.ver++; },
     domainIcon: (d) => DOMAIN_ICON[d] || 'hash',
-    kindIcon: (k) => KIND_ICON[k],
-    kindOption(k) { return `<svg class="i" width="15" height="15" viewBox="0 0 24 24">${ICONS[KIND_ICON[k]]}</svg><span class="label">${KIND_TITLE[k]}</span> <span class="pip"></span><span class="n">${this.count(k)}</span>`; },
-    plural, date, cap, scopeLabel, run, clip,
+    paint,
+    kindOption(k) { return `${svg(KIND_ICON[k], 15)}<span class="label">${KIND_TITLE[k]}</span> <span class="pip"></span><span class="n">${this.count(k)}</span>`; },
+    date, cap, scopeLabel, run,
 
     live(a) {
       if (a.kind === 'law') return a.status === 'approved' && !(a.links.superseded_by || []).length;
       if (a.kind === 'case') return a.status !== 'retired';
       return a.status === 'approved';
     },
-    count(kind) { return this.atoms.filter((a) => a.kind === kind && this.live(a)).length; },
-    get pool() { return this.atoms.filter((a) => a.kind === this.kind && this.live(a)); },
-    get bookEmpty() { return !this.atoms.some((a) => a.kind === 'law'); },
+    count(kind) { return this.memo('count:' + kind, () => this.atoms.filter((a) => a.kind === kind && this.live(a)).length); },
+    get pool() { const kind = this.kind; return this.memo('pool:' + kind, () => this.atoms.filter((a) => a.kind === kind && this.live(a))); },
+    get bookEmpty() { return this.memo('empty', () => !this.atoms.some((a) => a.kind === 'law')); },
 
     value(a, key) {
       if (key === 'verdict') return (a.keywords || []).find((k) => k === 'reject' || k === 'praise') || '';
@@ -118,7 +158,8 @@ document.addEventListener('alpine:init', () => {
     },
     matches(a, key, v) { const x = this.value(a, key); return Array.isArray(x) ? x.includes(v) : x === v; },
 
-    get groups() {
+    get groups() { return this.memo('groups:' + this.kind, () => this.groupsOf(this.kind)); },
+    groupsOf(kind) {
       const pool = this.pool;
       const n = (key, v) => pool.filter((a) => this.matches(a, key, v)).length;
       const dot = (key, list) => list.map(([v, label, cls]) => ({ v, label, dot: cls, n: n(key, v) }));
@@ -128,19 +169,19 @@ document.addEventListener('alpine:init', () => {
         seen.sort((x, y) => ((order.indexOf(x) + 1) || 999) - ((order.indexOf(y) + 1) || 999) || x.localeCompare(y));
         return seen.map((d) => ({ v: d, label: domainLabel(d), icon: this.domainIcon(d), n: n('domain', d) }));
       };
-      if (this.kind === 'law') return [
+      if (kind === 'law') return [
         { key: 'force', title: 'Strength', one: 'strength', rows: dot('force', FORCES.map((x) => [x, cap(x), 'c-' + x])) },
         { key: 'domain', title: 'Domains', one: 'domain', rows: byDomain() },
       ];
-      if (this.kind === 'case') {
+      if (kind === 'case') {
         const projects = [...new Set(pool.flatMap((a) => a.projects || []))].map((p) => ({ v: p, label: p, icon: 'folder', n: n('project', p) })).sort((x, y) => y.n - x.n || x.label.localeCompare(y.label));
         return [
           { key: 'verdict', title: 'Verdict', one: 'verdict', rows: dot('verdict', [['reject', 'Rejected', 'c-never'], ['praise', 'Praised', 'c-always']]) },
           ...(projects.length ? [{ key: 'project', title: 'Projects', one: 'project', rows: projects }] : []),
         ];
       }
-      if (this.kind === 'lens') return [{ key: 'runs', title: 'Runs', one: 'time', rows: dot('runs', [['always', 'On every task', 'c-always'], ['fits', 'When it fits', 'c-default']]) }];
-      if (this.kind === 'knowledge') return [
+      if (kind === 'lens') return [{ key: 'runs', title: 'Runs', one: 'time', rows: dot('runs', [['always', 'On every task', 'c-always'], ['fits', 'When it fits', 'c-default']]) }];
+      if (kind === 'knowledge') return [
         { key: 'domain', title: 'Shelves', one: 'shelf', rows: byDomain() },
         { key: 'confidence', title: 'Confidence', one: 'confidence', rows: dot('confidence', [['high', 'High', 'c-always'], ['medium', 'Medium', 'c-default'], ['low', 'Low', 'c-maybe']]) },
       ];
@@ -151,32 +192,107 @@ document.addEventListener('alpine:init', () => {
     isOn(key, v) { return this.f[this.kind][key] === v; },
     clearFilters(write = true) { for (const k of Object.keys(this.f[this.kind])) this.f[this.kind][k] = ''; if (write) this.go(false); },
 
-    get shown() {
-      const f = this.f[this.kind];
+    get filterKey() { return this.kind + '?' + Object.values(this.f[this.kind]).join('&'); },
+    get shown() { return this.memo('shown:' + this.filterKey, () => this.shownOf(this.kind, { ...this.f[this.kind] })); },
+    shownOf(kind, f) {
       const list = this.pool.filter((a) => Object.entries(f).every(([k, v]) => !v || this.matches(a, k, v)));
-      if (this.kind === 'law') return list.sort((x, y) => (FORCES.indexOf(x.force) - FORCES.indexOf(y.force)) || (y.strength - x.strength) || x.title.localeCompare(y.title));
-      if (this.kind === 'case') return list.sort((x, y) => (y.since || '').localeCompare(x.since || '') || x.title.localeCompare(y.title));
+      if (kind === 'law') return list.sort((x, y) => (FORCES.indexOf(x.force) - FORCES.indexOf(y.force)) || (y.strength - x.strength) || x.title.localeCompare(y.title));
+      if (kind === 'case') return list.sort((x, y) => (y.since || '').localeCompare(x.since || '') || x.title.localeCompare(y.title));
       return list.sort((x, y) => x.title.localeCompare(y.title));
     },
-    get current() { const s = this.shown; return s.find((a) => a.id === this.sel) || s[0] || null; },
-    get listTitle() {
-      const f = this.f[this.kind];
+    get current() { const sel = this.sel; return this.memo(`current:${this.filterKey}:${sel}`, () => { const s = this.shown; return s.find((a) => a.id === sel) || s[0] || null; }); },
+    get currentId() { return this.current?.id || ''; },
+    get listTitle() { return this.memo('title:' + this.filterKey, () => this.titleOf({ ...this.f[this.kind] })); },
+    titleOf(f) {
       const named = f.domain ? domainLabel(f.domain) : f.project || '';
       const other = Object.entries(f).find(([k, v]) => v && k !== 'domain' && k !== 'project');
       const label = other && this.groups.find((g) => g.key === other[0])?.rows.find((r) => r.v === other[1])?.label;
       return named || label || KIND_TITLE[this.kind];
     },
-    get listCount() { return this.listTitle === KIND_TITLE[this.kind] && this.kind !== 'lens' ? String(this.shown.length) : plural(this.shown.length, NOUN[this.kind]); },
+    get listCount() { return this.memo('listCount:' + this.filterKey, () => this.listTitle === KIND_TITLE[this.kind] && this.kind !== 'lens' ? String(this.shown.length) : plural(this.shown.length, NOUN[this.kind])); },
 
-    casesOf(law) {
-      const ids = new Set((law.links.derived_from || []).filter((id) => this.get(id)?.kind === 'case'));
-      for (const a of this.atoms) if (a.kind === 'case' && (a.links.example_of || []).includes(law.id)) ids.add(a.id);
-      return [...ids].map((id) => this.get(id)).filter(Boolean);
-    },
-    citedBy(id) { return this.atoms.filter((a) => a.id !== id && a.kind === 'law' && Object.values(a.links).some((l) => l.includes(id))); },
-    quotes(c) { const s = sections(c.body); const q = quotesIn(s.get('verdict', 'said')); return q.length ? q : spokenIn(c.body).slice(0, 2); },
-    shownOf(c) { const t = clip(sections(c.body).get('shown'), 140).replace(/\.$/, ''); return t ? t.replace(/:\s+(\w)/, (_, x) => '. ' + x.toUpperCase()) + (t.endsWith('…') ? '' : '.') : ''; },
+    casesOf(law) { void this.ver; return CASES.get(law.id) || []; },
+    citedBy(id) { void this.ver; return CITED.get(id) || []; },
+    sec(a) { return this.memo('sec:' + a.id, () => sections(a.body)); },
+    quotes(c) { return this.memo('quotes:' + c.id, () => { const q = quotesIn(this.sec(c).get('verdict', 'said')); return q.length ? q : spokenIn(c.body).slice(0, 2); }); },
+    screenOf(c) { const t = clip(this.sec(c).get('shown'), 140).replace(/\.$/, ''); return t ? t.replace(/:\s+(\w)/, (_, x) => '. ' + x.toUpperCase()) + (t.endsWith('…') ? '' : '.') : ''; },
     lawTaught(c) { return (c.links.example_of || []).map((id) => this.get(id)).filter(Boolean); },
+
+    get rowsHtml() { return this.memo('rows:' + this.filterKey, () => this.shown.map((a) => this.rowHtml(a)).join('')); },
+    rowHtml(a) {
+      return this.memo('row:' + a.id, () => {
+        const chev = svg('chevron-right', 16, 'chev phone-only');
+        if (a.kind === 'law') return `<button class="row" data-id="${esc(a.id)}"><span class="txt"><span class="t">${esc(a.title)}</span><span class="meta mono"><span class="c-${esc(a.force)}">${esc(a.force)}</span><span>${esc(this.lawMeta(a))}</span></span></span><span class="pip"></span>${chev}</button>`;
+        const q = a.kind === 'case' ? this.quotes(a)[0] : '';
+        const line = this.itemLine(a);
+        return `<button class="item" data-id="${esc(a.id)}"><span class="txt"><span class="item-top"><span class="t">${esc(a.title)}</span><span class="pip"></span></span>`
+          + (q ? `<span class="line qline"><span class="q">${esc(clip(q, 90))}</span></span>` : '')
+          + (line ? `<span class="line">${esc(line)}</span>` : '')
+          + `<span class="meta mono">${esc(this.itemMeta(a))}</span></span>${chev}</button>`;
+      });
+    },
+    get filtersHtml() {
+      return this.memo('filters:' + this.filterKey, () => this.groups.map((g) => `<div class="group"><div class="group-head mono">${esc(g.title)}</div>` + g.rows.map((r) => {
+        const on = this.isOn(g.key, r.v);
+        return `<button class="frow${on ? ' on' : ''}" data-key="${esc(g.key)}" data-v="${esc(r.v)}" aria-pressed="${on}"><span class="slot${r.dot ? ' ' + r.dot : ''}">${r.dot ? '<span class="dot"></span>' : ''}${r.icon ? svg(r.icon, 14) : ''}</span><span class="label">${esc(r.label)}</span>${on ? '<span class="pip"></span>' : ''}<span class="n mono">${r.n}</span></button>`;
+      }).join('') + '</div>').join(''));
+    },
+    get chipsHtml() {
+      return this.memo('chips:' + this.filterKey, () => this.groups.map((g) => {
+        const v = this.f[this.kind][g.key];
+        const icon = g.key === 'domain' && v ? this.domainIcon(v) : 'sliders-horizontal';
+        const label = g.rows.find((r) => r.v === v)?.label || 'Any ' + g.one;
+        const options = [{ v: '', text: 'Any ' + g.one }, ...g.rows.map((r) => ({ v: r.v, text: `${r.label} (${r.n})` }))];
+        return `<label class="fchip">${svg(icon, 14)}<span>${esc(label)}</span>${svg('chevron-down', 12)}<select data-key="${esc(g.key)}" aria-label="${esc(g.title)}">${options.map((o) => `<option value="${esc(o.v)}"${o.v === v ? ' selected' : ''}>${esc(o.text)}</option>`).join('')}</select></label>`;
+      }).join(''));
+    },
+    chipped(e) { const key = e.target.dataset.key; if (key) { this.f[this.kind][key] = e.target.value; this.go(false); } },
+    filtered(e) { const b = e.target.closest('[data-key]'); if (b) this.toggle(b.dataset.key, b.dataset.v); },
+    detailHtml(a) { return a ? this.memo('detail:' + a.id, () => this.detailOf(a)) : ''; },
+    detailOf(a) {
+      const link = (l) => `<a class="chip" href="${esc(this.href(l.id))}">${esc(l.title)}</a>`;
+      if (a.kind === 'law') {
+        const v = this.law(a);
+        return `<div class="crumbs mono"><span class="desk-only">${esc(a.domain || 'general')}</span><span class="desk-only">/</span><span>${esc(a.id)}</span></div>`
+          + `<div class="head"><h1 class="h-law">${esc(a.title)}</h1>${tags(v.tags)}</div>`
+          + `<p class="rule measure">${v.rule}</p>`
+          + (v.cases.length ? section('Taught by', v.cases.map((c) => `<a class="taught" href="${esc(this.href(c.id))}">${c.quotes.length ? `<span><span class="q">${esc(run(c.quotes))}</span></span>` : ''}<span class="ctx">${esc(c.ctx)}</span></a>`).join(''), ' measure') : '')
+          + v.rest.map((x) => section(x.head, prose('p16', x.html), ' measure')).join('')
+          + v.groups.map((g) => section(g.title, `<div class="links">${g.items.map((l) => `<a class="link-row" href="${esc(this.href(l.id))}"><span class="t">${esc(l.title)}</span><span class="mono">${esc(l.badge)}</span></a>`).join('')}</div>`, ' measure')).join('');
+      }
+      if (a.kind === 'case') {
+        const v = this.caseView(a);
+        return head(v.eyebrow, a.title, 'h-case')
+          + (v.shown ? section('What was on screen', prose('p17', v.shown)) : '')
+          + (v.said.length ? section('What you said', `<div class="said"><span class="q">${esc(run(v.said))}</span></div>`) : '')
+          + (v.change ? section('What changed', prose('p16', v.change)) : '')
+          + (v.lesson ? section('Lesson', prose('p16', v.lesson)) : '')
+          + v.other.map((x) => section(x.head, prose('p16', x.html))).join('')
+          + (v.laws.length ? section(v.laws.length > 1 ? 'The laws it taught' : 'The law it taught', v.laws.map((l) => `<a class="law-card" href="${esc(this.href(l.id))}">${svg('scale', 16)}<span class="t">${esc(l.title)}</span><span class="mono">${esc(l.force)}</span>${svg('arrow-up-right', 15)}</a>`).join('')) : '');
+      }
+      if (a.kind === 'lens') {
+        const v = this.lensView(a);
+        return head(v.eyebrow, a.title, 'h-38') + prose('p18', v.intro)
+          + (v.check ? section('How to check', prose('p15', v.check)) : '')
+          + (v.fails.length || v.failsText ? section('What failing sounds like', `<div class="fails">${v.fails.map((q) => `<span><span class="q">${esc(q)}</span></span>`).join('')}</div>` + (v.failsText ? prose('p15', v.failsText) : '')) : '')
+          + (v.laws.length ? section('Laws it guards', `<div class="chips">${v.laws.map(link).join('')}</div>`) : '');
+      }
+      if (a.kind === 'knowledge') {
+        const v = this.knowView(a);
+        return head(v.eyebrow, a.title, 'h-38', tags(v.tags))
+          + (v.short ? section('In short', prose('p17', v.short)) : '')
+          + (v.forOwner ? section(v.forHead, prose('p15', v.forOwner)) : '')
+          + (v.detail ? section('Detail', prose('p15', v.detail)) : '')
+          + v.other.map((x) => section(x.head, prose('p15', x.html))).join('')
+          + (v.sources.length ? section('Sources', `<div class="links">${v.sources.map((x) => `<a class="source"${x.url ? ` href="${esc(x.url)}"` : ''} target="_blank" rel="noopener">${svg('link-2', 14)}<span class="t">${esc(x.title)}</span><span class="mono">${esc(x.where)}</span></a>`).join('')}</div>`) : '');
+      }
+      const v = this.refView(a);
+      return head(v.eyebrow, a.title, 'h-38', v.url ? `<a class="ref-link" href="${esc(v.url)}" target="_blank" rel="noopener"><span>${esc(v.where)}</span>${svg('arrow-up-right', 13)}</a>` : '')
+        + (v.intro ? prose('p16', v.intro) : '')
+        + v.parts.map((x) => section(x.head, prose('p16', x.html))).join('')
+        + (v.cited.length ? section('Laws that cite it', `<div class="chips">${v.cited.map(link).join('')}</div>`) : '');
+    },
+    picked(e) { const b = e.target.closest('[data-id]'); if (b) this.pick(this.get(b.dataset.id)); },
 
     lawMeta(a) {
       const n = this.casesOf(a).length;
@@ -184,11 +300,12 @@ document.addEventListener('alpine:init', () => {
       return info || 'universal';
     },
     itemLine(a) {
-      if (a.kind === 'knowledge') return firstSentence(sections(a.body).get('in short') || sections(a.body).intro);
-      if (a.kind === 'reference') return firstSentence(sections(a.body).intro || sections(a.body).list[0]?.text);
+      if (a.kind === 'knowledge') return this.memo('line:' + a.id, () => firstSentence(this.sec(a).get('in short') || this.sec(a).intro));
+      if (a.kind === 'reference') return this.memo('line:' + a.id, () => firstSentence(this.sec(a).intro || this.sec(a).list[0]?.text));
       return '';
     },
-    itemMeta(a) {
+    itemMeta(a) { return this.memo('meta:' + a.id, () => this.metaOf(a)); },
+    metaOf(a) {
       if (a.kind === 'case') { const law = this.lawTaught(a)[0]; return [date(a.since, false), law ? 'taught ' + law.title : ''].filter(Boolean).join(' · '); }
       if (a.kind === 'lens') return `${this.value(a, 'runs') === 'always' ? 'Always' : 'When it fits'} · guards ${plural((a.links.derived_from || []).length, NOUN.law)}`;
       if (a.kind === 'knowledge') return [a.confidence ? a.confidence + ' confidence' : '', (a.sources || []).length ? plural(a.sources.length, ['source', 'sources']) : ''].filter(Boolean).join(' · ');
@@ -196,8 +313,9 @@ document.addEventListener('alpine:init', () => {
       return [a.domain || '', n ? `cited by ${plural(n, NOUN.law)}` : ''].filter(Boolean).join(' · ');
     },
 
-    law(a) {
-      const s = sections(a.body);
+    law(a) { return this.memo('law:' + a.id, () => this.lawView(a)); },
+    lawView(a) {
+      const s = this.sec(a);
       const cases = this.casesOf(a);
       const rule = cases.length ? s.intro.replace(/\s*\([^()]*["“][^()]*\)\.?\s*$/, '') : s.intro;
       const tags = [
@@ -207,7 +325,7 @@ document.addEventListener('alpine:init', () => {
         a.since ? { t: 'since ' + date(a.since), cls: 'faint' } : null,
         a.status !== 'approved' ? { t: a.status, cls: 'faint' } : null,
       ].filter(Boolean);
-      const amendedBy = this.atoms.filter((o) => (o.links.amends || []).includes(a.id)).map((o) => o.id);
+      const amendedBy = AMENDED.get(a.id) || [];
       const groups = Object.entries({ ...a.links, amended_by: amendedBy })
         .map(([type, ids]) => [type, type === 'derived_from' ? ids.filter((id) => this.get(id)?.kind !== 'case') : type === 'example_of' ? [] : ids])
         .filter(([, ids]) => ids.length)
@@ -215,12 +333,13 @@ document.addEventListener('alpine:init', () => {
       return {
         tags, rule: inline(rule.replace(/\n/g, ' ')),
         rest: s.list.map((x) => ({ head: x.head, html: md(x.text) })),
-        cases: cases.map((c) => ({ id: c.id, quotes: this.quotes(c), ctx: this.shownOf(c) })),
+        cases: cases.map((c) => ({ id: c.id, quotes: this.quotes(c), ctx: this.screenOf(c) })),
         groups,
       };
     },
-    caseView(a) {
-      const s = sections(a.body);
+    caseView(a) { return this.memo('case:' + a.id, () => this.caseOf(a)); },
+    caseOf(a) {
+      const s = this.sec(a);
       const verdict = this.value(a, 'verdict');
       const lesson = s.get('lesson');
       return {
@@ -231,8 +350,9 @@ document.addEventListener('alpine:init', () => {
         other: s.list.filter((x) => !/^(shown|verdict|said|change|lesson)/i.test(x.head)).map((x) => ({ head: x.head, html: md(x.text) })),
       };
     },
-    lensView(a) {
-      const s = sections(a.body);
+    lensView(a) { return this.memo('lens:' + a.id, () => this.lensOf(a)); },
+    lensOf(a) {
+      const s = this.sec(a);
       const fails = s.get('what failing');
       const said = spokenIn(fails);
       return {
@@ -242,8 +362,9 @@ document.addEventListener('alpine:init', () => {
         laws: (a.links.derived_from || []).map((id) => this.get(id)).filter(Boolean),
       };
     },
-    knowView(a) {
-      const s = sections(a.body);
+    knowView(a) { return this.memo('know:' + a.id, () => this.knowOf(a)); },
+    knowOf(a) {
+      const s = this.sec(a);
       const owner = (this.book.owner || '').toLowerCase();
       const known = (h) => /^(in short|detail|sources)/i.test(h) || /^for /i.test(h);
       return {
@@ -257,8 +378,9 @@ document.addEventListener('alpine:init', () => {
         other: s.list.filter((x) => !known(x.head)).map((x) => ({ head: x.head, html: md(x.text) })),
       };
     },
-    refView(a) {
-      const s = sections(a.body);
+    refView(a) { return this.memo('ref:' + a.id, () => this.refOf(a)); },
+    refOf(a) {
+      const s = this.sec(a);
       const url = (a.body.match(/https?:\/\/[^\s)>\]]+/) || [''])[0];
       return {
         eyebrow: ['reference', a.domain].filter(Boolean).join(' · '),
@@ -286,13 +408,13 @@ document.addEventListener('alpine:init', () => {
       return `${this.sel && this.current ? this.current.title : this.listTitle} · ${this.book.title}`;
     },
     scrolls() {
-      const top = (sel) => document.querySelector(sel)?.scrollTop || 0;
+      const top = (sel) => onScreen(sel)?.scrollTop || 0;
       return { list: top('.list'), body: top('main.body'), queue: top('.queue'), detail: top('.detail, .focus') };
     },
     restoreScroll(saved = {}) {
       this.$nextTick(() => requestAnimationFrame(() => {
         for (const [key, sel] of [['list', '.list'], ['body', 'main.body'], ['queue', '.queue'], ['detail', '.detail, .focus']]) {
-          const el = document.querySelector(sel);
+          const el = onScreen(sel);
           if (el) el.scrollTop = saved[key] || 0;
         }
       }));
@@ -370,13 +492,14 @@ document.addEventListener('alpine:init', () => {
       this.go(false);
       this.$nextTick(() => { document.querySelector('.rows .on')?.scrollIntoView({ block: 'nearest' }); document.querySelector('.detail')?.scrollTo(0, 0); });
     },
-    get results() {
-      const words = this.search.q.toLowerCase().split(/\s+/).filter(Boolean);
+    get results() { const q = this.search.q.toLowerCase().trim(); return this.memo('results:' + q, () => this.resultsOf(q)); },
+    get flat() { const q = this.search.q.toLowerCase().trim(); return this.memo('flat:' + q, () => this.results.flatMap((g) => g.hits)); },
+    get searchable() { return this.memo('searchable', () => this.atoms.filter((a) => this.live(a)).map((a) => ({ a, t: a.title.toLowerCase(), b: (a.body + ' ' + (a.projects || []).join(' ')).toLowerCase() }))); },
+    resultsOf(q) {
+      const words = q.split(/\s+/).filter(Boolean);
       if (!words.length) return [];
       const scored = [];
-      for (const a of this.atoms) {
-        if (!this.live(a)) continue;
-        const t = a.title.toLowerCase(), b = (a.body + ' ' + (a.projects || []).join(' ')).toLowerCase();
+      for (const { a, t, b } of this.searchable) {
         if (!words.every((w) => t.includes(w) || b.includes(w))) continue;
         scored.push({ a, s: words.reduce((n, w) => n + (t.includes(w) ? 3 : 0) + (b.includes(w) ? 1 : 0), 0) + (a.strength || 0) * .01 });
       }
@@ -387,7 +510,20 @@ document.addEventListener('alpine:init', () => {
       }
       return out;
     },
-    get flat() { return this.results.flatMap((g) => g.hits); },
+    get resultsHtml() {
+      const q = this.search.q.toLowerCase().trim();
+      return this.memo('resultsHtml:' + q, () => this.results.map((g) => `<div class="p-head mono">${esc(g.title)}</div>` + g.hits.map((a) => {
+        const quote = a.kind === 'case' ? this.quotes(a)[0] : '';
+        const line = a.kind === 'case' ? '' : this.resultLine(a);
+        return `<button class="result" data-id="${esc(a.id)}">${svg(KIND_ICON[a.kind], 15)}<span class="txt"><span class="t">${esc(a.title)}</span>`
+          + (quote ? `<span class="line qline"><span class="q">${esc(clip(quote, 90))}</span></span>` : '')
+          + (line ? `<span class="line">${esc(line)}</span>` : '')
+          + `</span><span class="mono">${esc(this.resultBadge(a))}</span><span class="pip"></span></button>`;
+      }).join('')).join(''));
+    },
+    get resultId() { return this.flat[this.search.i]?.id || ''; },
+    hover(e) { const b = e.target.closest('[data-id]'); if (b) this.search.i = this.flat.findIndex((a) => a.id === b.dataset.id); },
+    chose(e) { const b = e.target.closest('[data-id]'); if (b) this.open(b.dataset.id); },
     resultLine(a) {
       if (a.kind === 'law') return firstSentence(this.law(a).rule.replace(/<[^>]+>/g, ''));
       return this.itemLine(a);
@@ -401,9 +537,10 @@ document.addEventListener('alpine:init', () => {
       else if (e.key === 'Enter' && this.flat[this.search.i]) this.open(this.flat[this.search.i].id);
     },
 
-    get drafts() { return this.atoms.filter((a) => a.status === 'draft').sort((x, y) => (x.since || '').localeCompare(y.since || '') || x.title.localeCompare(y.title)); },
-    get loose() { return this.atoms.filter((a) => a.kind === 'case' && a.status !== 'retired' && !(a.links.example_of || []).length); },
-    get fights() {
+    get drafts() { return this.memo('drafts', () => this.atoms.filter((a) => a.status === 'draft').sort((x, y) => (x.since || '').localeCompare(y.since || '') || x.title.localeCompare(y.title))); },
+    get loose() { return this.memo('loose', () => this.atoms.filter((a) => a.kind === 'case' && a.status !== 'retired' && !(a.links.example_of || []).length)); },
+    get fights() { return this.memo('fights', () => this.fightsOf()); },
+    fightsOf() {
       const seen = new Set(), out = [];
       for (const a of this.atoms) {
         if (a.status === 'retired') continue;
@@ -420,8 +557,8 @@ document.addEventListener('alpine:init', () => {
       return out;
     },
     get waiting() { return this.drafts.length + this.fights.length; },
-    get rvItem() {
-      const { kind, id } = this.rv;
+    get rvItem() { const { kind, id } = this.rv; return this.memo(`rv:${kind}:${id}`, () => this.rvOf(kind, id)); },
+    rvOf(kind, id) {
       if (kind === 'draft') { const a = this.get(id); if (a && a.status === 'draft') return { kind, a }; }
       if (kind === 'fight') { const f = this.fights.find((x) => x.id === id); if (f) return { kind, f }; }
       if (kind === 'loose') { const a = this.loose.find((x) => x.id === id); if (a) return { kind, a }; }
@@ -443,14 +580,15 @@ document.addEventListener('alpine:init', () => {
     enterReview() { this.mode = 'review'; this.rv.kind = ''; this.rv.id = ''; this.note = ''; this.phoneOpen = false; this.go(true); this.restoreScroll(); },
     leaveReview() { this.mode = 'library'; this.phoneOpen = !!this.sel; this.go(true); this.restoreScroll(); },
     draftMeta(a) { const n = (a.links.derived_from || []).length; return [a.kind === 'law' ? a.force || 'no strength' : a.kind, a.kind === 'law' ? scopeLabel(a.scope) : '', n ? plural(n, NOUN.case) : ''].filter(Boolean).join(' · '); },
-    draftView(a) {
-      const s = sections(a.body);
+    draftView(a) { return this.memo('draft:' + a.id, () => this.draftOf(a)); },
+    draftOf(a) {
+      const s = this.sec(a);
       const n = (a.links.derived_from || []).length;
       const from = (a.links.derived_from || []).map((id) => this.get(id)).find((c) => c && c.kind === 'case');
       return {
         eyebrow: ['draft ' + a.kind, a.domain, n ? 'from ' + plural(n, NOUN.case) : ''].filter(Boolean).join(' · '),
         rule: md(s.intro), rest: s.list.map((x) => ({ head: x.head, html: md(x.text) })),
-        quotes: from ? this.quotes(from) : [], ctx: from ? [(from.projects || [])[0], date(from.since), firstSentence(sections(from.body).get('shown')).replace(/\.$/, '')].filter(Boolean).join(' · ') : '',
+        quotes: from ? this.quotes(from) : [], ctx: from ? [(from.projects || [])[0], date(from.since), firstSentence(this.sec(from).get('shown')).replace(/\.$/, '')].filter(Boolean).join(' · ') : '',
       };
     },
     get scopes() {
@@ -479,15 +617,14 @@ document.addEventListener('alpine:init', () => {
     },
     async setField(a, field, value) {
       if (a[field] === value) return;
-      if (await this.act([{ cmd: 'set', args: [a.id, field, value] }], `larp set ${a.id} ${field} ${value}`) === true) a[field] = value;
+      if (await this.act([{ cmd: 'set', args: [a.id, field, value] }], `larp set ${a.id} ${field} ${value}`) === true) this.replace({ [a.id]: () => ({ [field]: value }) });
     },
+    decide(a, status) { this.replace({ [a.id]: () => ({ status }) }); this.rv.decided.push(a.id); this.rv.kind = ''; this.rv.id = ''; this.go(false); },
     async approve(a) {
-      if (await this.act([{ cmd: 'approve', args: [a.id] }], `larp approve ${a.id}`) !== true) return;
-      a.status = 'approved'; this.rv.decided.push(a.id); this.rv.kind = ''; this.rv.id = ''; this.go(false);
+      if (await this.act([{ cmd: 'approve', args: [a.id] }], `larp approve ${a.id}`) === true) this.decide(a, 'approved');
     },
     async retire(a) {
-      if (await this.act([{ cmd: 'retire', args: [a.id], reason: 'Not adopted at review.' }], `larp retire ${a.id}`) !== true) return;
-      a.status = 'retired'; this.rv.decided.push(a.id); this.rv.kind = ''; this.rv.id = ''; this.go(false);
+      if (await this.act([{ cmd: 'retire', args: [a.id], reason: 'Not adopted at review.' }], `larp retire ${a.id}`) === true) this.decide(a, 'retired');
     },
     skip(a) { const d = this.drafts, i = d.findIndex((x) => x.id === a.id); const next = d[(i + 1) % d.length]; if (next) this.rvPick('draft', next.id); },
     edit(a) {
@@ -531,8 +668,7 @@ document.addEventListener('alpine:init', () => {
       if (added.length) steps.push({ cmd: 'link', args: [a.id, 'derived_from', ...added] });
       if (removed.length) steps.push({ cmd: 'unlink', args: [a.id, 'derived_from', ...removed] });
       if (await this.act(steps, '') !== true) return;
-      Object.assign(a, { title: e.title.trim(), body: e.body.trim(), force: e.force, scope: e.scope, basis: e.basis });
-      a.links.derived_from = [...e.from];
+      this.replace({ [a.id]: (x) => ({ title: e.title.trim(), body: e.body.trim(), force: e.force, scope: e.scope, basis: e.basis, links: { ...x.links, derived_from: [...e.from] } }) });
       this.closeEdit();
     },
     closeEdit() {
@@ -553,10 +689,11 @@ document.addEventListener('alpine:init', () => {
       };
       const [steps, line] = plans[how];
       if (await this.act(steps, line) !== true) return;
-      mine.links.contradicts = mine.links.contradicts.filter((x) => x !== theirs.id);
-      theirs.links.contradicts = (theirs.links.contradicts || []).filter((x) => x !== mine.id);
-      if (how === 'keep') theirs.status = 'retired';
-      else { if (theirs.status === 'draft') theirs.status = 'approved'; if (how === 'take') mine.links.superseded_by = [...(mine.links.superseded_by || []), theirs.id]; }
+      const drop = (x, id) => ({ ...x.links, contradicts: (x.links.contradicts || []).filter((y) => y !== id) });
+      this.replace({
+        [mine.id]: (x) => ({ links: { ...drop(x, theirs.id), ...(how === 'take' ? { superseded_by: [...(x.links.superseded_by || []), theirs.id] } : {}) } }),
+        [theirs.id]: (x) => ({ links: drop(x, mine.id), status: how === 'keep' ? 'retired' : x.status === 'draft' ? 'approved' : x.status }),
+      });
       this.rv.kind = ''; this.rv.id = ''; this.go(false);
     },
     fightMeta(a) { return [a.force, scopeLabel(a.scope), a.status === 'draft' ? 'draft' : BASIS[a.basis] || ''].filter(Boolean).join(' · '); },

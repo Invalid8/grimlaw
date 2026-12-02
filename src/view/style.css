@@ -6,7 +6,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/normal var(--s
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
 input{font:inherit;color:inherit}
 a{color:inherit;text-decoration:none}
-[x-cloak]{display:none!important}
+[x-cloak],[hidden]{display:none!important}
 ::selection{background:var(--selection)}
 *{-webkit-tap-highlight-color:transparent}
 .filters,.list,.detail,.queue,.focus,.edit,.p-results,main.body{scrollbar-width:thin;scrollbar-color:var(--line) transparent}
@@ -87,6 +87,11 @@ svg.i{flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:
 .list-title{font-size:22px;font-weight:600;letter-spacing:-.3px}
 .list-head .mono{color:var(--faint);padding-bottom:3px}
 .rows{display:flex;flex-direction:column;padding-bottom:40px}
+.frow:active,.row:active,.item:active,.q-item:active,.result:active,.tab:active,.opt:active:not(:disabled){background:var(--raised)}
+.btn:active:not(:disabled),.icon-btn:active,.review-btn:active,.text-btn:active,.phone-nav button:active,.link-chip button:active,.choice:active:not(:disabled),.vcard:active,.law-card:active,.link-row:active,.source:active,.taught:active,.chip:active,.ref-link:active,.prose a:active{opacity:.6}
+.rows-in,.groups-in,.detail-in{display:contents}
+.rows-in>*{content-visibility:auto;contain-intrinsic-size:auto 72px;overflow-clip-margin:8px}
+.row:not(.on) .pip,.item:not(.on) .pip,.result:not(.on) .pip,.result:not(.on) .line:not(.qline){display:none}
 .row{position:relative;display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:10px;width:100%}
 .row .t{font-size:15px;font-weight:500;color:var(--body);padding-right:20px}
 .row:hover .t{color:var(--ink)}
@@ -295,7 +300,8 @@ svg.i{flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:
   .list-head{display:none}
   .rows{padding:8px 16px 40px}
   .row,.item{border-radius:0;padding:14px 0;border-bottom:1px solid var(--line);flex-direction:row;align-items:center;gap:12px}
-  .row.on,.item.on{background:none}
+  .row.on,.item.on,.row:active,.item:active{background:none}
+  .row:active,.item:active{opacity:.6}
   .row .pip,.item .pip{display:none}
   .row .txt,.item .txt{flex:1 1 0;display:flex;flex-direction:column;gap:5px;min-width:0}
   .row .t{padding:0;color:var(--ink)}

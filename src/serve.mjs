@@ -1,14 +1,22 @@
 import { createServer } from 'node:http';
-import { readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { handle, run } from './mcp.mjs';
 import { commands } from './commands.mjs';
-import { findBookRoot, openBook } from './book.mjs';
+import { findBookRoot, openBook, walk } from './book.mjs';
 import { withSync } from './sync.mjs';
 
 const OWNER_COMMANDS = new Set(['approve', 'retire', 'set', 'link', 'unlink', 'supersede']);
+const VIEW_DIR = fileURLToPath(new URL('./view/', import.meta.url));
+const VIEW_SOURCES = [fileURLToPath(new URL('./view.mjs', import.meta.url)), ...readdirSync(VIEW_DIR).map((n) => join(VIEW_DIR, n))];
+
+function bookStamp(root) {
+  const files = [...walk(join(root, 'atoms')), join(root, 'larp.json'), join(root, 'nerves.json'), join(root, 'views', 'book.html'), ...VIEW_SOURCES];
+  return files.map((f) => { try { const s = statSync(f); return `${f}:${s.mtimeMs}:${s.size}`; } catch { return `${f}:-`; } }).join('\n');
+}
 
 export function createBookServer(opts) {
   const root = opts.book ? resolve(opts.book) : findBookRoot();
@@ -23,6 +31,13 @@ export function createBookServer(opts) {
   const sendJson = (res, status, value, headers) => send(res, status, 'application/json', JSON.stringify(value), headers);
   const readJson = async (req) => { let raw = ''; for await (const chunk of req) raw += chunk; return JSON.parse(raw); };
   const quiet = async (fn) => { const log = console.log; console.log = () => {}; try { return await fn(); } finally { console.log = log; } };
+
+  let built = '';
+  async function freshPage() {
+    if (bookStamp(root) === built) return;
+    await quiet(() => commands.index([], { book: root }));
+    built = bookStamp(root);
+  }
 
   async function act(steps) {
     if (!Array.isArray(steps) || !steps.length || steps.some((s) => !OWNER_COMMANDS.has(s?.cmd) || !Array.isArray(s.args))) throw new Error('unknown action');
@@ -65,7 +80,7 @@ export function createBookServer(opts) {
         catch (e) { return sendJson(res, 400, { error: e.message }); }
       }
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/book.html')) {
-        await quiet(() => commands.index([], { book: root }));
+        await freshPage();
         const page = join(root, 'views', 'book.html');
         return send(res, 200, 'text/html; charset=utf-8', existsSync(page) ? readFileSync(page) : 'No book page yet.', { 'cache-control': 'no-store' });
       }

@@ -54,7 +54,7 @@ export function resolveBooks({ book } = {}) {
 }
 
 // ---------- atoms ----------
-function walk(dir) {
+export function walk(dir) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir).flatMap((n) => {
     const p = join(dir, n);

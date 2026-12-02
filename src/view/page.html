@@ -11,27 +11,25 @@
 <body>
 <div class="app" x-data="larp" x-cloak @keydown.window="key($event)" @click="nav($event)">
 
-  <template x-if="mode === 'library'">
-    <header class="bar">
-      <div class="bar-side">
-        <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
-      </div>
-      <div class="bar-center">
-        <div class="switcher"><span class="owner" x-text="(book.owner || book.name)[0].toUpperCase()"></span><span x-text="book.title"></span></div>
-        <span class="slash">/</span>
-        <div class="switcher"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'library-big'"></svg><span>Library</span></div>
-      </div>
-      <div class="bar-side end">
-        <button class="icon-btn desk-only" @click="openSearch()" aria-label="Search (⌘K)"><svg class="i" width="17" height="17" viewBox="0 0 24 24" x-icon="'search'"></svg></button>
-        <button class="review-btn desk-only" @click="enterReview()">Review <span class="count-badge" x-show="waiting" x-text="waiting"></span></button>
-        <button class="icon-btn phone phone-only" @click="openSearch()" aria-label="Search"><svg class="i" width="20" height="20" viewBox="0 0 24 24" x-icon="'search'"></svg></button>
-        <button class="icon-btn phone phone-only" @click="enterReview()" aria-label="Review"><svg class="i" width="20" height="20" viewBox="0 0 24 24" x-icon="'inbox'"></svg><span class="count-badge" x-show="waiting" x-text="waiting"></span></button>
-      </div>
-    </header>
-  </template>
+  <header class="bar" :hidden="mode !== 'library'">
+    <div class="bar-side">
+      <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
+    </div>
+    <div class="bar-center">
+      <div class="switcher"><span class="owner" x-text="(book.owner || book.name)[0].toUpperCase()"></span><span x-text="book.title"></span></div>
+      <span class="slash">/</span>
+      <div class="switcher"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'library-big'"></svg><span>Library</span></div>
+    </div>
+    <div class="bar-side end">
+      <button class="icon-btn desk-only" @click="openSearch()" aria-label="Search (⌘K)"><svg class="i" width="17" height="17" viewBox="0 0 24 24" x-icon="'search'"></svg></button>
+      <button class="review-btn desk-only" @click="enterReview()">Review <span class="count-badge" x-show="waiting" x-text="waiting"></span></button>
+      <button class="icon-btn phone phone-only" @click="openSearch()" aria-label="Search"><svg class="i" width="20" height="20" viewBox="0 0 24 24" x-icon="'search'"></svg></button>
+      <button class="icon-btn phone phone-only" @click="enterReview()" aria-label="Review"><svg class="i" width="20" height="20" viewBox="0 0 24 24" x-icon="'inbox'"></svg><span class="count-badge" x-show="waiting" x-text="waiting"></span></button>
+    </div>
+  </header>
 
-  <template x-if="mode === 'review'">
-    <header class="bar">
+  <template x-if="reviewReady || mode === 'review'">
+    <header class="bar" :hidden="mode !== 'review'">
       <div class="bar-side">
         <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
         <span class="slash">/</span><span class="focus-title">Review</span>
@@ -55,214 +53,70 @@
     </header>
   </template>
 
-  <template x-if="mode === 'library'">
-    <div class="phone-only switchers">
-      <div class="switcher"><span class="owner" x-text="(book.owner || book.name)[0].toUpperCase()"></span><span x-text="book.title"></span></div>
-      <span class="slash">/</span>
-      <div class="switcher"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'library-big'"></svg><span>Library</span></div>
-    </div>
-  </template>
+  <div class="phone-only switchers" :hidden="mode !== 'library'">
+    <div class="switcher"><span class="owner" x-text="(book.owner || book.name)[0].toUpperCase()"></span><span x-text="book.title"></span></div>
+    <span class="slash">/</span>
+    <div class="switcher"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'library-big'"></svg><span>Library</span></div>
+  </div>
 
-  <template x-if="mode === 'library'">
-    <main class="body">
-      <nav class="filters" aria-label="Filters">
-        <select class="kind-picker" x-effect="const k = kind; $nextTick(() => { $el.selectedIndex = -1; $el.value = k; })" @change="setKind($event.target.value)" aria-label="What to browse">
-          <button type="button"><selectedcontent></selectedcontent><svg class="i chev" width="14" height="14" viewBox="0 0 24 24" x-icon="'chevron-down'"></svg></button>
-          <template x-for="[k, label] in kinds" :key="k">
-            <option :value="k" x-html="kindOption(k)"></option>
-          </template>
-        </select>
-        <template x-for="g in groups" :key="g.key">
-          <div class="group">
-            <div class="group-head mono" x-text="g.title"></div>
-            <template x-for="r in g.rows" :key="r.v">
-              <button class="frow" :class="{ on: isOn(g.key, r.v) }" @click="toggle(g.key, r.v)" :aria-pressed="isOn(g.key, r.v)">
-                <span class="slot" :class="r.dot">
-                  <template x-if="r.dot"><span class="dot"></span></template>
-                  <template x-if="r.icon"><svg class="i" width="14" height="14" viewBox="0 0 24 24" x-icon="r.icon"></svg></template>
-                </span>
-                <span class="label" x-text="r.label"></span>
-                <span class="pip" x-show="isOn(g.key, r.v)"></span>
-                <span class="n mono" x-text="r.n"></span>
-              </button>
-            </template>
-          </div>
+  <main class="body" :hidden="mode !== 'library'">
+    <nav class="filters" aria-label="Filters">
+      <select class="kind-picker" x-effect="const k = kind; $nextTick(() => { $el.selectedIndex = -1; $el.value = k; })" @change="setKind($event.target.value)" aria-label="What to browse">
+        <button type="button"><selectedcontent></selectedcontent><svg class="i chev" width="14" height="14" viewBox="0 0 24 24" x-icon="'chevron-down'"></svg></button>
+        <template x-for="[k, label] in kinds" :key="k">
+          <option :value="k" x-html="kindOption(k)"></option>
         </template>
-      </nav>
+      </select>
+      <div class="groups-in" x-effect="paint($el, filtersHtml)" @click="filtered($event)"></div>
+    </nav>
 
-      <template x-if="bookEmpty">
-        <section class="empty-state">
-          <div class="empty-icon"><svg class="i" width="24" height="24" viewBox="0 0 24 24" x-icon="'book-marked'"></svg></div>
-          <div>
-            <div class="empty-title">Your grimoire is empty</div>
-            <p class="empty-line">Laws arrive when you react to an agent’s work. Or start from what you already have.</p>
-          </div>
-          <div class="actions">
-            <button class="btn primary" @click="copy('larp import <rules file> --write')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'file-input'"></svg>Import a rules file</button>
-            <button class="btn" @click="copy('larp absorb <skill folder> --write')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'sparkles'"></svg>Absorb a skill</button>
-          </div>
-          <p class="note" x-show="note" x-text="note"></p>
-        </section>
-      </template>
+    <template x-if="bookEmpty">
+      <section class="empty-state">
+        <div class="empty-icon"><svg class="i" width="24" height="24" viewBox="0 0 24 24" x-icon="'book-marked'"></svg></div>
+        <div>
+          <div class="empty-title">Your grimoire is empty</div>
+          <p class="empty-line">Laws arrive when you react to an agent’s work. Or start from what you already have.</p>
+        </div>
+        <div class="actions">
+          <button class="btn primary" @click="copy('larp import <rules file> --write')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'file-input'"></svg>Import a rules file</button>
+          <button class="btn" @click="copy('larp absorb <skill folder> --write')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'sparkles'"></svg>Absorb a skill</button>
+        </div>
+        <p class="note" x-show="note" x-text="note"></p>
+      </section>
+    </template>
 
-      <template x-if="!bookEmpty">
-        <section class="list" aria-label="List">
-          <div class="tabs phone-only" role="tablist">
-            <template x-for="[k, label] in kinds" :key="k">
-              <button class="tab" role="tab" :class="{ on: kind === k }" :aria-selected="kind === k" @click="setKind(k)"><span x-text="label"></span><span class="n" x-text="count(k)"></span></button>
-            </template>
-          </div>
-          <div class="fchips phone-only">
-            <template x-for="g in groups" :key="g.key">
-              <label class="fchip">
-                <svg class="i" width="14" height="14" viewBox="0 0 24 24" x-icon="g.key === 'domain' && f[kind].domain ? domainIcon(f[kind].domain) : 'sliders-horizontal'"></svg>
-                <span x-text="(g.rows.find((r) => r.v === f[kind][g.key]) || {}).label || 'Any ' + g.one"></span>
-                <svg class="i" width="12" height="12" viewBox="0 0 24 24" x-icon="'chevron-down'"></svg>
-                <select x-model="f[kind][g.key]" @change="go(false)" :aria-label="g.title">
-                  <option value="" x-text="'Any ' + g.one"></option>
-                  <template x-for="r in g.rows" :key="r.v"><option :value="r.v" x-text="`${r.label} (${r.n})`"></option></template>
-                </select>
-              </label>
-            </template>
-          </div>
-          <div class="list-head"><span class="list-title" x-text="listTitle"></span><span class="mono" x-text="listCount"></span></div>
-          <div class="rows">
-            <template x-if="!shown.length">
-              <div class="list-empty">
-                <span x-text="pool.length ? 'Nothing here with these filters.' : `No ${listTitle.toLowerCase()} yet.`"></span>
-                <button class="text-btn" x-show="pool.length" @click="clearFilters()">Clear filters</button>
-              </div>
-            </template>
-            <template x-for="a in shown" :key="a.id">
-              <div>
-                <template x-if="a.kind === 'law'">
-                  <button class="row" :class="{ on: current && current.id === a.id }" @click="pick(a)">
-                    <span class="txt">
-                      <span class="t" x-text="a.title"></span>
-                      <span class="meta mono"><span :class="'c-' + a.force" x-text="a.force"></span><span x-text="lawMeta(a)"></span></span>
-                    </span>
-                    <span class="pip" x-show="current && current.id === a.id"></span>
-                    <svg class="i chev phone-only" width="16" height="16" viewBox="0 0 24 24" x-icon="'chevron-right'"></svg>
-                  </button>
-                </template>
-                <template x-if="a.kind !== 'law'">
-                  <button class="item" :class="{ on: current && current.id === a.id }" @click="pick(a)">
-                    <span class="txt">
-                      <span class="item-top"><span class="t" x-text="a.title"></span><span class="pip" x-show="current && current.id === a.id"></span></span>
-                      <template x-if="a.kind === 'case' && quotes(a).length"><span class="line qline"><span class="q" x-text="clip(quotes(a)[0], 90)"></span></span></template>
-                      <template x-if="itemLine(a)"><span class="line" x-text="itemLine(a)"></span></template>
-                      <span class="meta mono" x-text="itemMeta(a)"></span>
-                    </span>
-                    <svg class="i chev phone-only" width="16" height="16" viewBox="0 0 24 24" x-icon="'chevron-right'"></svg>
-                  </button>
-                </template>
-              </div>
-            </template>
-          </div>
-        </section>
-      </template>
-
-      <template x-if="!bookEmpty && current">
-        <article class="detail" :class="{ tight: current.kind === 'case' || current.kind === 'lens', tighter: current.kind === 'knowledge' || current.kind === 'reference', 'phone-hidden': !phoneOpen }">
-          <div class="phone-nav phone-only"><button @click="back()"><svg class="i" width="20" height="20" viewBox="0 0 24 24" x-icon="'chevron-left'"></svg><span x-text="listTitle"></span></button></div>
-
-          <template x-if="current.kind === 'law'">
-            <div class="detail-inner" x-data="{ get v() { return law(current) } }" style="display:contents">
-              <div class="crumbs mono"><span class="desk-only" x-text="current.domain || 'general'"></span><span class="desk-only">/</span><span x-text="current.id"></span></div>
-              <div class="head">
-                <h1 class="h-law" x-text="current.title"></h1>
-                <div class="tags"><template x-for="t in v.tags" :key="t.t"><span class="tag mono" :class="t.cls" x-text="t.t"></span></template></div>
-              </div>
-              <p class="rule measure" x-html="v.rule"></p>
-              <template x-if="v.cases.length">
-                <div class="section measure">
-                  <span class="mono">Taught by</span>
-                  <template x-for="c in v.cases" :key="c.id">
-                    <a class="taught" :href="href(c.id)">
-                      <span x-show="c.quotes.length"><span class="q" x-text="run(c.quotes)"></span></span>
-                      <span class="ctx" x-text="c.ctx"></span>
-                    </a>
-                  </template>
-                </div>
-              </template>
-              <template x-for="s in v.rest" :key="s.head">
-                <div class="section measure"><span class="mono" x-text="s.head"></span><div class="prose p16" x-html="s.html"></div></div>
-              </template>
-              <template x-for="g in v.groups" :key="g.title">
-                <div class="section measure">
-                  <span class="mono" x-text="g.title"></span>
-                  <div class="links"><template x-for="l in g.items" :key="l.id"><a class="link-row" :href="href(l.id)"><span class="t" x-text="l.title"></span><span class="mono" x-text="l.badge"></span></a></template></div>
-                </div>
-              </template>
+    <template x-if="!bookEmpty">
+      <section class="list" aria-label="List">
+        <div class="tabs phone-only" role="tablist">
+          <template x-for="[k, label] in kinds" :key="k">
+            <button class="tab" role="tab" :class="{ on: kind === k }" :aria-selected="kind === k" @click="setKind(k)"><span x-text="label"></span><span class="n" x-text="count(k)"></span></button>
+          </template>
+        </div>
+        <div class="fchips phone-only" x-effect="paint($el, chipsHtml)" @change="chipped($event)"></div>
+        <div class="list-head"><span class="list-title" x-text="listTitle"></span><span class="mono" x-text="listCount"></span></div>
+        <div class="rows">
+          <template x-if="!shown.length">
+            <div class="list-empty">
+              <span x-text="pool.length ? 'Nothing here with these filters.' : `No ${listTitle.toLowerCase()} yet.`"></span>
+              <button class="text-btn" x-show="pool.length" @click="clearFilters()">Clear filters</button>
             </div>
           </template>
+          <div class="rows-in" x-effect="paint($el, rowsHtml, currentId)" @click="picked($event)"></div>
+        </div>
+      </section>
+    </template>
 
-          <template x-if="current.kind === 'case'">
-            <div x-data="{ get v() { return caseView(current) } }" style="display:contents">
-              <div class="head g12"><span class="crumbs mono" x-text="v.eyebrow"></span><h1 class="h-case" x-text="current.title"></h1></div>
-              <div class="section" x-show="v.shown"><span class="mono">What was on screen</span><div class="prose p17" x-html="v.shown"></div></div>
-              <div class="section" x-show="v.said.length"><span class="mono">What you said</span><div class="said"><span class="q" x-text="run(v.said)"></span></div></div>
-              <div class="section" x-show="v.change"><span class="mono">What changed</span><div class="prose p16" x-html="v.change"></div></div>
-              <div class="section" x-show="v.lesson"><span class="mono">Lesson</span><div class="prose p16" x-html="v.lesson"></div></div>
-              <template x-for="s in v.other" :key="s.head"><div class="section"><span class="mono" x-text="s.head"></span><div class="prose p16" x-html="s.html"></div></div></template>
-              <div class="section" x-show="v.laws.length">
-                <span class="mono" x-text="v.laws.length > 1 ? 'The laws it taught' : 'The law it taught'"></span>
-                <template x-for="l in v.laws" :key="l.id"><a class="law-card" :href="href(l.id)"><svg class="i" width="16" height="16" viewBox="0 0 24 24" x-icon="'scale'"></svg><span class="t" x-text="l.title"></span><span class="mono" x-text="l.force"></span><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'arrow-up-right'"></svg></a></template>
-              </div>
-            </div>
-          </template>
+    <template x-if="!bookEmpty && current">
+      <article class="detail" :class="{ tight: current.kind === 'case' || current.kind === 'lens', tighter: current.kind === 'knowledge' || current.kind === 'reference', 'phone-hidden': !phoneOpen }">
+        <div class="phone-nav phone-only"><button @click="back()"><svg class="i" width="20" height="20" viewBox="0 0 24 24" x-icon="'chevron-left'"></svg><span x-text="listTitle"></span></button></div>
 
-          <template x-if="current.kind === 'lens'">
-            <div x-data="{ get v() { return lensView(current) } }" style="display:contents">
-              <div class="head g12"><span class="crumbs mono" x-text="v.eyebrow"></span><h1 class="h-38" x-text="current.title"></h1></div>
-              <div class="prose p18" x-html="v.intro"></div>
-              <div class="section" x-show="v.check"><span class="mono">How to check</span><div class="prose p15" x-html="v.check"></div></div>
-              <div class="section" x-show="v.fails.length || v.failsText">
-                <span class="mono">What failing sounds like</span>
-                <div class="fails"><template x-for="(q, i) in v.fails" :key="i"><span><span class="q" x-text="q"></span></span></template></div>
-                <div class="prose p15" x-show="v.failsText" x-html="v.failsText"></div>
-              </div>
-              <div class="section" x-show="v.laws.length"><span class="mono">Laws it guards</span><div class="chips"><template x-for="l in v.laws" :key="l.id"><a class="chip" :href="href(l.id)" x-text="l.title"></a></template></div></div>
-            </div>
-          </template>
+        <div class="detail-in" x-effect="paint($el, detailHtml(current))"></div>
+      </article>
+    </template>
+  </main>
 
-          <template x-if="current.kind === 'knowledge'">
-            <div x-data="{ get v() { return knowView(current) } }" style="display:contents">
-              <div class="head g12">
-                <span class="crumbs mono" x-text="v.eyebrow"></span>
-                <h1 class="h-38" x-text="current.title"></h1>
-                <div class="tags"><template x-for="t in v.tags" :key="t.t"><span class="tag mono" :class="t.cls" x-text="t.t"></span></template></div>
-              </div>
-              <div class="section" x-show="v.short"><span class="mono">In short</span><div class="prose p17" x-html="v.short"></div></div>
-              <div class="section" x-show="v.forOwner"><span class="mono" x-text="v.forHead"></span><div class="prose p15" x-html="v.forOwner"></div></div>
-              <div class="section" x-show="v.detail"><span class="mono">Detail</span><div class="prose p15" x-html="v.detail"></div></div>
-              <template x-for="s in v.other" :key="s.head"><div class="section"><span class="mono" x-text="s.head"></span><div class="prose p15" x-html="s.html"></div></div></template>
-              <div class="section" x-show="v.sources.length">
-                <span class="mono">Sources</span>
-                <div class="links"><template x-for="s in v.sources" :key="s.title"><a class="source" :href="s.url || null" target="_blank" rel="noopener"><svg class="i" width="14" height="14" viewBox="0 0 24 24" x-icon="'link-2'"></svg><span class="t" x-text="s.title"></span><span class="mono" x-text="s.where"></span></a></template></div>
-              </div>
-            </div>
-          </template>
-
-          <template x-if="current.kind === 'reference'">
-            <div x-data="{ get v() { return refView(current) } }" style="display:contents">
-              <div class="head g12">
-                <span class="crumbs mono" x-text="v.eyebrow"></span>
-                <h1 class="h-38" x-text="current.title"></h1>
-                <a class="ref-link" x-show="v.url" :href="v.url" target="_blank" rel="noopener"><span x-text="v.where"></span><svg class="i" width="13" height="13" viewBox="0 0 24 24" x-icon="'arrow-up-right'"></svg></a>
-              </div>
-              <div class="prose p16" x-show="v.intro" x-html="v.intro"></div>
-              <template x-for="s in v.parts" :key="s.head"><div class="section"><span class="mono" x-text="s.head"></span><div class="prose p16" x-html="s.html"></div></div></template>
-              <div class="section" x-show="v.cited.length"><span class="mono">Laws that cite it</span><div class="chips"><template x-for="l in v.cited" :key="l.id"><a class="chip" :href="href(l.id)" x-text="l.title"></a></template></div></div>
-            </div>
-          </template>
-        </article>
-      </template>
-    </main>
-  </template>
-
-  <template x-if="mode === 'review'">
-    <main class="body">
+  <template x-if="reviewReady || mode === 'review'">
+    <main class="body" :hidden="mode !== 'review'">
       <nav class="queue" aria-label="Waiting for you">
         <div class="group">
           <div class="q-head mono"><span>Drafts</span><span x-text="drafts.length"></span></div>
@@ -418,25 +272,7 @@
           <span class="esc mono s10">Esc</span>
         </div>
         <template x-if="results.length">
-          <div class="p-results">
-            <template x-for="g in results" :key="g.kind">
-              <div style="display:contents">
-                <div class="p-head mono" x-text="g.title"></div>
-                <template x-for="a in g.hits" :key="a.id">
-                  <button class="result" :class="{ on: flat[search.i] && flat[search.i].id === a.id }" @mouseenter="search.i = flat.indexOf(a)" @click="open(a.id)">
-                    <svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="kindIcon(a.kind)"></svg>
-                    <span class="txt">
-                      <span class="t" x-text="a.title"></span>
-                      <template x-if="a.kind === 'case' && quotes(a).length"><span class="line qline"><span class="q" x-text="clip(quotes(a)[0], 90)"></span></span></template>
-                      <template x-if="a.kind !== 'case' && flat[search.i] && flat[search.i].id === a.id && resultLine(a)"><span class="line" x-text="resultLine(a)"></span></template>
-                    </span>
-                    <span class="mono" x-text="resultBadge(a)"></span>
-                    <span class="pip" x-show="flat[search.i] && flat[search.i].id === a.id"></span>
-                  </button>
-                </template>
-              </div>
-            </template>
-          </div>
+          <div class="p-results" x-effect="paint($el, resultsHtml, resultId)" @mouseover="hover($event)" @click="chose($event)"></div>
         </template>
         <template x-if="search.q.trim() && !results.length">
           <div class="p-none">
