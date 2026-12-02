@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
-import { join, dirname, resolve, relative } from 'node:path';
+import { basename, join, dirname, resolve, relative } from 'node:path';
 import { homedir } from 'node:os';
 
 export const KINDS = ['law', 'case', 'lens', 'knowledge', 'reference'];
@@ -37,7 +37,7 @@ export function openBook(root, role = 'personal') {
   const config = JSON.parse(readFileSync(join(root, 'larp.json'), 'utf8'));
   const nervesPath = join(root, 'nerves.json');
   const nerves = existsSync(nervesPath) ? JSON.parse(readFileSync(nervesPath, 'utf8')) : {};
-  return { root, role, config, nerves, name: config.name || root.split('/').pop() };
+  return { root, role, config, nerves, name: config.name || basename(root) };
 }
 
 // The books a command reads: --book wins; otherwise the book you are standing in plus every registered book.

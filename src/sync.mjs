@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const TRACKED = ['atoms', 'nerves.json', 'evals', 'larp.json', 'AGENTS.md', 'README.md', '.gitignore'];
+const TRACKED = ['atoms', 'nerves.json', 'evals', 'larp.json', 'AGENTS.md', 'README.md', '.gitignore', '.gitattributes'];
 const READS = new Set(['brief', 'find', 'show', 'review', 'view', 'stats', 'check', 'eval']);
 const WRITES = new Set(['capture', 'new', 'approve', 'retire', 'set', 'link', 'unlink', 'supersede', 'index', 'import', 'absorb', 'distill']);
 const PULL_EVERY_MS = 60_000;

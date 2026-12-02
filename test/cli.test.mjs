@@ -25,6 +25,8 @@ test('init creates a registered book with an owner', () => {
   assert.equal(JSON.parse(readFileSync(join(ada, 'larp.json'), 'utf8')).owner, 'Ada');
   assert.match(readFileSync(join(ada, 'AGENTS.md'), 'utf8'), /Ada's skill book/);
   assert.match(larp(home, 'books'), /personal\s+.*ada/);
+  assert.match(readFileSync(join(ada, '.gitignore'), 'utf8'), /^\.larp\/$/m);
+  assert.match(readFileSync(join(ada, '.gitattributes'), 'utf8'), /eol=lf/);
 });
 
 test('new, capture and index link a case to its law', () => {

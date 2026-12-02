@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, readdirSync, statSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { join, resolve, dirname } from 'node:path';
+import { basename, join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAtom, parseHeader, PACKS_DIR, KINDS, LINK_TYPES, FORCES, BASES, ROLES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, writeRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
 import { importRules } from './import.mjs';
@@ -602,10 +602,10 @@ export const commands = {
     const dir = resolve(args[0] || '.');
     if (existsSync(join(dir, 'larp.json'))) throw new Error(`${dir} is already a book`);
     mkdirSync(dir, { recursive: true });
-    for (const name of readdirSync(join(TEMPLATES, 'book'))) cpSync(join(TEMPLATES, 'book', name), join(dir, name), { recursive: true });
+    for (const name of readdirSync(join(TEMPLATES, 'book'))) cpSync(join(TEMPLATES, 'book', name), join(dir, name.replace(/^git/, '.git')), { recursive: true });
     const cfgPath = join(dir, 'larp.json');
     const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
-    cfg.name = opts.name || dir.split('/').pop();
+    cfg.name = opts.name || basename(dir);
     if (opts.owner) cfg.owner = opts.owner;
     writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n');
     const agents = join(dir, 'AGENTS.md');
