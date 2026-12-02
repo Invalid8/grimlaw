@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { basename, join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAtom, parseHeader, PACKS_DIR, KINDS, LINK_TYPES, FORCES, BASES, ROLES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, writeRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
+import { composeBrief, badge, firstSentence } from './brief.mjs';
 import { importRules } from './import.mjs';
 import { renderView } from './view.mjs';
 import { sync as syncBook, isRepo, remoteOf } from './sync.mjs';
@@ -12,13 +13,10 @@ import { concepts, conceptsIn, tagAtoms, buildIndex, score, queryTerms, tokens }
 
 const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), '..', 'templates');
 const today = () => new Date().toISOString().slice(0, 10);
-const BADGE = { never: 'NEVER', always: 'ALWAYS', default: 'DEFAULT', maybe: 'MAYBE', spec: 'SPEC' };
 
 const media = (book) => book.config.media || {};
 const scopeOk = (scope, book) => scope === 'universal' || Object.hasOwn(media(book), scope) || /^project:\S/.test(scope || '');
 const scopeTier = (s = 'universal') => (s === 'universal' ? 0 : s.startsWith('project:') ? 2 : 1);
-const badge = (a) => a.kind !== 'law' ? '' : `[${BADGE[a.force] || '?'}${a.scope && a.scope !== 'universal' ? ` · ${a.scope.replace('project:', '')}` : ''}${a.basis === 'consensus' ? ' · industry' : ''}] `;
-const firstSentence = (s) => (s.replace(/\s+/g, ' ').match(/^.{20,240}?[.!?](\s|$)/)?.[0] || s.slice(0, 200)).trim();
 const short = (a) => `${badge(a)}${a.ref}  ${a.title}${a.status !== 'approved' ? `  (${a.status})` : ''}`;
 
 function open(opts) {
@@ -155,33 +153,7 @@ export const commands = {
   brief(args, opts) {
     const task = args.join(' ');
     if (!task) throw new Error('usage: larp brief "<the task in plain words>"');
-    const { books, atoms, byId, C } = open(opts);
-    const t = ` ${task.toLowerCase()} `;
-    const allMedia = Object.assign({}, ...books.map(media));
-    const named = Object.keys(allMedia).filter((m) => allMedia[m].some((w) => t.includes(w.toLowerCase())));
-    const fits = (a) => !(a.scope || '').startsWith('project:') || t.includes(a.scope.slice(8).toLowerCase());
-    const live = atoms.filter((a) => a.status !== 'retired' && !a.links.superseded_by.length && fits(a));
-    const amendedBy = new Map();
-    for (const a of atoms) for (const id of a.links.amends) (amendedBy.get(id) || amendedBy.set(id, []).get(id)).push(a.ref);
-    const pick = (kind, n) => {
-      const res = score(buildIndex(live.filter((a) => a.kind === kind)), queryTerms(task, C), byId);
-      for (const r of res) if (r.a.scope && r.a.scope in allMedia && !named.includes(r.a.scope)) r.s *= .45;
-      return res.sort((x, y) => y.s - x.s).slice(0, n).map((r) => r.a);
-    };
-    const note = (a) => [a.links.exception_to.length ? ` Exception to ${a.links.exception_to.join(', ')}.` : '', amendedBy.get(a.id) ? ` Partly changed by ${amendedBy.get(a.id).join(', ')}; read those first.` : '', books.length > 1 && a.book.role !== 'personal' ? ` (from ${a.book.role} book ${a.book.name})` : ''].join('');
-    const lenses = [...new Set([...pick('lens', 4), ...live.filter((a) => a.kind === 'lens' && a.keywords.includes('always'))])];
-    const owners = [...new Set(books.map((b) => b.config.owner).filter(Boolean))].join(' and ') || 'the owner';
-    const out = [`# larp brief: ${task}`, '', `How ${owners} judge${owners.includes(' and ') ? '' : 's'} this kind of work. Follow the laws, check your work against the lenses before showing it, and read a case or source in full when it is close to your task. NEVER and ALWAYS are hard rules; DEFAULT holds unless you have a reason; SPEC applies only to the project named.`, ''];
-    const add = (title, list, render) => { if (!list.length) return; out.push(`## ${title}`, '', ...list.map(render), ''); };
-    add('Laws', pick('law', 10), (a) => `- ${badge(a)}**${a.title}** (${a.ref}): ${firstSentence(a.body)}${note(a)}`);
-    add('Lenses (run these before you show anything)', lenses, (a) => `- **${a.title}** (${a.ref}): ${firstSentence(a.body)}`);
-    add('Closest cases', pick('case', 4), (a) => `- ${a.title} (${a.ref})`);
-    add('Research', pick('knowledge', 4), (a) => `- **${a.title}** (${a.ref}): ${firstSentence(a.body)}`);
-    add('References', pick('reference', 3), (a) => `- ${a.title} (${a.ref})`);
-    let text = out.join('\n');
-    const budget = +(opts.chars || 7000);
-    if (text.length > budget) text = text.slice(0, budget).replace(/\n[^\n]*$/, '\n…');
-    console.log(`${text}\nFull text: \`larp show <id>\`.`);
+    console.log(composeBrief(open(opts), task, +opts.chars || undefined).text);
   },
 
   show(args, opts) {

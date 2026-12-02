@@ -352,6 +352,49 @@ svg.i{flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:
 .g-body .btn{justify-content:center;gap:6px;height:38px;margin-top:4px;border-radius:8px}
 .g-body .btn svg{color:var(--ink)}
 
+.brief{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:28px;padding:40px max(40px,calc((100vw - 1248px)/2));overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.brief>*{flex-shrink:0}
+.brief .mono{color:var(--faint)}
+.b-ask{display:flex;flex-direction:column;gap:10px}
+.b-field{display:flex;align-items:center;gap:12px;height:64px;padding:0 9px 0 19px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.b-field:focus-within{border-color:var(--faint)}
+.b-field input{flex:1 1 0;min-width:0;height:100%;background:none;border:0;outline:0;padding:0;font-size:20px;font-weight:500}
+.b-field input::placeholder{color:var(--faint);opacity:1}
+.b-go{display:flex;align-items:center;gap:10px;height:44px;padding:0 16px;border-radius:9px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600}
+.b-go:disabled{background:var(--raised);color:var(--faint);cursor:default}
+.b-go:active:not(:disabled),.b-recent button:active,.b-row:active,.b-moment:active{opacity:.6}
+.b-recent{display:flex;flex-direction:column;gap:12px;margin-bottom:56px}
+.b-recent>div{display:flex;flex-wrap:wrap;gap:8px}
+.b-recent button{display:flex;align-items:center;gap:8px;max-width:340px;height:32px;padding:0 12px;border-radius:8px;outline:1px solid var(--line);outline-offset:-.5px;font-size:13px;color:var(--body)}
+.b-recent button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b-recent button svg{color:var(--faint)}
+.b-recent button:hover{outline-color:var(--faint)}
+.b-start ol{display:grid;grid-template-columns:repeat(3,1fr);gap:40px;margin:0;padding:0;list-style:none}
+.b-start h2{margin:8px 0;font-size:16px;font-weight:600}
+.b-start p{margin:0;font-size:14px;line-height:1.5;color:var(--muted);text-wrap:pretty}
+.b-meta{display:flex;align-items:center;gap:20px;min-height:36px}
+.b-meta>.mono{color:var(--muted)}
+.b-size{display:flex;align-items:center;gap:10px;flex:1 1 0}
+.b-track{width:120px;height:4px;border-radius:2px;background:var(--raised);overflow:hidden}
+.b-track span{display:block;height:100%;border-radius:2px;background:var(--muted)}
+.b-meta .btn{height:36px;width:164px;justify-content:center;border-radius:8px}
+.b-results{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:64px;align-items:start}
+.b-side{display:flex;flex-direction:column;gap:28px}
+.b-block{display:flex;flex-direction:column}
+.b-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:13px;line-height:16px;color:var(--body)}
+.b-block>.mono+.b-row{margin-top:6px}
+.b-row:hover,.b-moment:hover .mono{color:var(--ink)}
+.b-law{gap:16px;padding:12px 0;font-size:14px;line-height:17px;align-items:baseline}
+.b-law>span:nth-child(2){flex:1 1 0;min-width:0}
+.b-law .num{color:var(--ghost)}
+.b-law .mono:last-child{color:var(--muted);white-space:nowrap}
+.b-law .mono.c-never:last-child{color:var(--never)}
+.b-ring{width:14px;height:14px;flex-shrink:0;border-radius:50%;border:1px solid var(--faint)}
+.b-moment{display:flex;flex-direction:column;gap:4px;margin-top:12px;font-size:13px;line-height:1.45}
+.b-none{margin:6px 0 0;padding:14px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.5;color:var(--muted)}
+.b-none span{display:block;max-width:56ch}
+@media (max-width:1000px){.b-results{grid-template-columns:minmax(0,1fr);gap:32px}}
+
 @media (max-width:640px){
   .desk-only{display:none!important}
   .phone-only{display:flex}
@@ -412,6 +455,18 @@ svg.i{flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:
   .g-bar{cursor:auto}
   .g-bar>svg{visibility:hidden}
   .g-bar .g-x{width:36px;height:36px}
+  .brief{gap:20px;padding:8px 16px 40px}
+  .b-field{height:56px;padding:0 6px 0 15px}
+  .b-field input{font-size:16px}
+  .b-recent{margin-bottom:36px}
+  .b-recent button{height:40px;max-width:100%}
+  .b-start ol{grid-template-columns:1fr;gap:24px}
+  .b-meta{flex-wrap:wrap;gap:12px 16px}
+  .b-size{flex-basis:100%}
+  .b-meta .btn{width:100%;height:44px}
+  .b-law{flex-wrap:wrap;gap:4px 12px}
+  .b-law>span:nth-child(2){flex-basis:calc(100% - 30px)}
+  .b-law .mono:last-child{padding-left:26px}
   .palette{margin-top:12px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}

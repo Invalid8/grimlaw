@@ -89,6 +89,7 @@ function md(src) {
 
 const LAYERS = ['laws', 'cases', 'links', 'lenses'];
 const PANES = { filters: [200, 380], list: [300, 760] };
+const MODES = [['library', 'library-big', 'Library', 'Read and filter your laws, cases and lenses', 'L'], ['graph', 'orbit', 'Graph', 'See how your laws connect across domains', 'G'], ['brief', 'scroll-text', 'Brief', 'Preview what an agent reads for a task', 'B']];
 let graph;
 
 document.addEventListener('alpine:init', () => {
@@ -104,6 +105,8 @@ document.addEventListener('alpine:init', () => {
     forces: FORCES,
     mode: 'library',
     home: 'library',
+    modes: MODES,
+    b: { draft: '', task: '', copied: false, recent: [] },
     reviewReady: false,
     g: { sel: '', hide: [], zoom: 100, tip: false, over: null, card: { x: 0, y: 0 } },
     kind: 'law',
@@ -126,7 +129,8 @@ document.addEventListener('alpine:init', () => {
       hrefOf = (id) => this.href(id);
       for (const k in PANES) this.sizePane(k, +localStorage.getItem('larp-pane-' + k), false);
       history.scrollRestoration = 'manual';
-      this.$watch('mode', (m) => { if (m === 'library' || m === 'graph') this.home = m; });
+      this.b.recent = JSON.parse(localStorage.getItem('larp-tasks') || '[]');
+      this.$watch('mode', (m) => { if (MODES.some(([x]) => x === m)) this.home = m; });
       this.route();
       if (location.hash !== this.url) history.replaceState({ larp: true }, '', this.url);
       addEventListener('popstate', () => { this.route(); this.restoreScroll(history.state?.scroll); });
@@ -407,6 +411,7 @@ document.addEventListener('alpine:init', () => {
     get url() {
       if (this.mode === 'edit') return `#/edit/${encodeURIComponent(this.edId)}`;
       if (this.mode === 'graph') return this.graphHref(this.g.sel);
+      if (this.mode === 'brief') return '#/brief' + (this.b.task ? '?' + new URLSearchParams({ task: this.b.task }) : '');
       if (this.mode === 'review') return '#/review' + (this.rv.kind && this.rv.id ? `/${this.rv.kind}/${encodeURIComponent(this.rv.id)}` : '');
       const q = new URLSearchParams(Object.entries(this.f[this.kind]).filter(([, v]) => v)).toString();
       return `#/${SLUG[this.kind]}${this.sel ? '/' + encodeURIComponent(this.sel) : ''}${q ? '?' + q : ''}`;
@@ -414,16 +419,17 @@ document.addEventListener('alpine:init', () => {
     get pageTitle() {
       if (this.mode === 'edit') return `Edit ${this.get(this.edId)?.title || ''} · larp`;
       if (this.mode === 'review') { const it = this.rvItem; return `${it ? (it.a || it.f.mine).title + ' · ' : ''}Review · larp`; }
+      if (this.mode === 'brief') return `${this.b.task ? this.b.task + ' · ' : ''}Brief · ${this.book.title}`;
       if (this.mode === 'graph') return `${this.g.sel ? this.get(this.g.sel).title : 'Graph'} · ${this.book.title}`;
       return `${this.sel && this.current ? this.current.title : this.listTitle} · ${this.book.title}`;
     },
     scrolls() {
       const top = (sel) => onScreen(sel)?.scrollTop || 0;
-      return { list: top('.list'), body: top('main.body'), queue: top('.queue'), detail: top('.detail, .focus') };
+      return { list: top('.list'), body: top('main.body'), queue: top('.queue'), detail: top('.detail, .focus'), brief: top('.brief') };
     },
     restoreScroll(saved = {}) {
       this.$nextTick(() => requestAnimationFrame(() => {
-        for (const [key, sel] of [['list', '.list'], ['body', 'main.body'], ['queue', '.queue'], ['detail', '.detail, .focus']]) {
+        for (const [key, sel] of [['list', '.list'], ['body', 'main.body'], ['queue', '.queue'], ['detail', '.detail, .focus'], ['brief', '.brief']]) {
           const el = onScreen(sel);
           if (el) el.scrollTop = saved[key] || 0;
         }
@@ -468,6 +474,12 @@ document.addEventListener('alpine:init', () => {
         [this.rv.kind = '', this.rv.id = ''] = [parts[1], parts[2]];
         this.phoneOpen = !!this.rv.id;
         this.projectDraft = null;
+        return;
+      }
+      if (parts[0] === 'brief') {
+        this.mode = 'brief';
+        this.phoneOpen = false;
+        this.b.task = this.b.draft = (new URLSearchParams(query).get('task') || '').trim();
         return;
       }
       if (parts[0] === 'graph') {
@@ -635,6 +647,53 @@ document.addEventListener('alpine:init', () => {
       if (by) { e.preventDefault(); this.sizePane(k, document.querySelector('.' + k).offsetWidth + by); }
     },
     setMode(m) { if (m === this.mode) return; this.mode = m; this.phoneOpen = false; this.cameFromHere = true; this.go(true); this.restoreScroll(); },
+    get briefBook() {
+      return this.memo('briefBook', () => {
+        const book = { role: 'personal', name: this.book.name, config: DATA.book, nerves: DATA.book.nerves }, C = concepts([book]);
+        const atoms = tagAtoms(this.atoms.map((a) => ({ ...a, strength: undefined, ref: a.id, book })), C);
+        return { books: [book], atoms, byId: new Map(atoms.map((a) => [a.id, a])), C };
+      });
+    },
+    briefOf(task) { return this.memo('brief:' + task, () => composeBrief(this.briefBook, task)); },
+    get brief() { return this.b.task ? this.briefOf(this.b.task) : null; },
+    runBrief(task) {
+      const t = task.trim();
+      if (!t) return;
+      this.b.draft = this.b.task = t;
+      this.b.copied = false;
+      this.b.recent = [t, ...this.b.recent.filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 6);
+      localStorage.setItem('larp-tasks', JSON.stringify(this.b.recent));
+      this.search.open = false;
+      this.mode = 'brief';
+      this.phoneOpen = false;
+      this.cameFromHere = true;
+      this.go(true);
+      this.restoreScroll();
+    },
+    async copyBrief() {
+      try { await navigator.clipboard.writeText(this.brief.text); } catch { return this.flash('The browser blocked copying. Run: larp brief "' + this.b.task + '"', true); }
+      this.b.copied = true;
+      setTimeout(() => { this.b.copied = false; }, 1600);
+    },
+    get briefHtml() { return this.b.task ? this.memo('briefHtml:' + this.b.task, () => this.briefPage(this.brief.picked)) : ''; },
+    briefPage(picked) {
+      const of = (kind) => picked[kind].map((id) => this.get(id)), mono = (t) => `<span class="mono">${esc(t)}</span>`;
+      const block = (title, list, row) => list.length ? `<section class="b-block">${mono(title)}${list.map(row).join('')}</section>` : '';
+      const row = (a, extra = '') => `<a class="b-row" href="${esc(this.href(a.id))}">${extra}<span>${esc(a.title)}</span></a>`;
+      const laws = of('law').map((a, i) => {
+        const weight = [a.force, a.scope && a.scope !== 'universal' ? scopeLabel(a.scope) : '', a.basis === 'consensus' ? 'industry' : '', a.status === 'draft' ? 'draft' : ''].filter(Boolean).join(' · ');
+        return `<a class="b-row b-law" href="${esc(this.href(a.id))}"><span class="mono num">${String(i + 1).padStart(2, '0')}</span><span>${esc(a.title)}</span><span class="mono${a.force === 'never' ? ' c-never' : ''}">${esc(weight)}</span></a>`;
+      }).join('');
+      return `<section class="b-block b-laws">${mono('Follow these laws')}${laws || '<p class="b-none"><span>Your book has no law for this yet. Agents still get the questions to check, and what you say about the work can become the first law.</span></p>'}</section><div class="b-side">`
+        + block('Check before showing', of('lens'), (a) => row(a, '<span class="b-ring"></span>'))
+        + block('Closest moments', of('case'), (a) => { const q = this.quotes(a)[0]; return `<a class="b-moment" href="${esc(this.href(a.id))}">${q ? `<span><span class="q">${esc(clip(q, 160))}</span></span>` : `<span>${esc(a.title)}</span>`}${mono([(a.projects || [])[0] || a.title, date(a.since, false)].filter(Boolean).join(' · '))}</a>`; })
+        + block('Research', of('knowledge'), (a) => row(a)) + block('References', of('reference'), (a) => row(a)) + '</div>';
+    },
+    get briefStats() {
+      const { picked } = this.brief, words = { law: ['law', 'laws'], lens: ['lens', 'lenses'], case: ['case', 'cases'], knowledge: ['note', 'notes'], reference: ['reference', 'references'] };
+      return Object.entries(words).filter(([k]) => picked[k].length).map(([k, w]) => plural(picked[k].length, w));
+    },
+    get briefSize() { const k = (n) => (n / 1000).toFixed(1).replace('.0', '') + 'k'; return `${k(this.brief.length)} of ${k(this.brief.budget)} characters${this.brief.cut ? ', cut to fit' : ''}`; },
     get graphData() { return this.memo('graph', () => this.graphOf()); },
     graphOf() {
       const laws = this.atoms.filter((a) => a.kind === 'law' && this.live(a)), lenses = this.atoms.filter((a) => a.kind === 'lens' && this.live(a));
@@ -815,17 +874,18 @@ document.addEventListener('alpine:init', () => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.search.open ? (this.search.open = false) : this.openSearch(); return; }
       if (e.key === 'Escape' && this.mode === 'edit' && !this.search.open) { if (!this.dirty) this.closeEdit(); return; }
-      if (e.key === 'Escape') { if (this.search.open) return; else if (this.phoneOpen && innerWidth <= 640) this.back(); else if (this.mode === 'review') this.leaveReview(); else if (this.mode === 'graph' && this.g.sel) this.pickNode(''); return; }
+      if (e.key === 'Escape') { if (this.search.open) return; else if (this.mode === 'brief') { e.target.blur(); return; } else if (this.phoneOpen && innerWidth <= 640) this.back(); else if (this.mode === 'review') this.leaveReview(); else if (this.mode === 'graph' && this.g.sel) this.pickNode(''); return; }
       if (this.mode === 'edit') {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.save(); }
         return;
       }
       if (typing || this.search.open || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === '/') { e.preventDefault(); this.openSearch(); return; }
-      if (this.mode === 'library' && e.key === 'g') { this.setMode('graph'); return; }
+      const jump = this.home === this.mode && MODES.find(([, , , , k]) => k.toLowerCase() === e.key);
+      if (jump) { e.preventDefault(); this.setMode(jump[0]); return; }
+      if (this.mode === 'brief') return;
       if (this.mode === 'graph') {
-        if (e.key === 'l') this.setMode('library');
-        else if (e.key === '+' || e.key === '=') graph.zoom(1.25);
+        if (e.key === '+' || e.key === '=') graph.zoom(1.25);
         else if (e.key === '-') graph.zoom(.8);
         else if (e.key === '0') graph.fit();
         return;

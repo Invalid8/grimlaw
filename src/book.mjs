@@ -1,12 +1,13 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
 import { basename, join, dirname, resolve, relative } from 'node:path';
 import { homedir } from 'node:os';
+import { ROLES } from './book-roles.mjs';
 
 export const KINDS = ['law', 'case', 'lens', 'knowledge', 'reference'];
 export const LINK_TYPES = ['derived_from', 'example_of', 'related', 'supersedes', 'superseded_by', 'amends', 'exception_to', 'contradicts'];
 export const FORCES = ['never', 'always', 'default', 'maybe', 'spec'];
 export const BASES = ['taste', 'consensus', 'both'];
-export const ROLES = { personal: 1, team: .9, pack: .75 };
+export { ROLES } from './book-roles.mjs';
 export const KIND_DIR = { law: 'laws', case: 'cases', lens: 'lenses', knowledge: 'knowledge', reference: 'references' };
 
 const CONFIG_HOME = process.env.XDG_CONFIG_HOME || (process.platform === 'win32' ? process.env.APPDATA || join(homedir(), 'AppData', 'Roaming') : join(homedir(), '.config'));

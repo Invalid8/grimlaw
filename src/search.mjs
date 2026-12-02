@@ -1,4 +1,4 @@
-import { ROLES } from './book.mjs';
+import { ROLES } from './book-roles.mjs';
 
 const STOP = new Set('a an the and or of to in on at for with by is it its be as that this from not no never every one are was his he her we our you your into than then so do does what when how all any'.split(' '));
 const stem = (w) => w.replace(/(ings|ing|edly|ed|es|s|ly)$/, '') || w;
@@ -34,11 +34,16 @@ export function queryTerms(q, C) {
   return terms;
 }
 
-export function buildIndex(atoms) {
-  const docs = atoms.map((a) => {
+const read = new WeakMap();
+function docOf(a) {
+  if (!read.has(a)) {
     const fields = { title: tokens(a.title), keywords: tokens([...a.keywords, ...(a.auto || []), a.domain || ''].join(' ')), body: tokens(a.body) };
-    return { a, fields, len: fields.title.length * 3 + fields.keywords.length * 2 + fields.body.length };
-  });
+    read.set(a, { a, fields, len: fields.title.length * 3 + fields.keywords.length * 2 + fields.body.length });
+  }
+  return read.get(a);
+}
+export function buildIndex(atoms) {
+  const docs = atoms.map(docOf);
   const df = new Map();
   for (const d of docs) for (const t of new Set([...d.fields.title, ...d.fields.keywords, ...d.fields.body])) df.set(t, (df.get(t) || 0) + 1);
   return { docs, df, avg: docs.reduce((s, d) => s + d.len, 0) / Math.max(1, docs.length), N: docs.length };

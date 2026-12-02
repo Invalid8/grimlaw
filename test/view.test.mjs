@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createBookServer } from '../src/serve.mjs';
+import { appSource } from '../src/view.mjs';
 
 const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
 const home = mkdtempSync(join(tmpdir(), 'larp-view-'));
@@ -31,15 +32,15 @@ test('the book page is rebuilt only when the book changed', async () => {
   } finally { server.close(); }
 });
 
-function openApp(atoms) {
-  const data = JSON.stringify({ book: { name: 'big', owner: 'Ada', domains: ['motion'], media: {} }, atoms, icons: { hash: '' } });
+const bigBook = (atoms) => JSON.stringify({ book: { name: 'big', owner: 'Ada', domains: ['motion'], media: {}, nerves: {} }, atoms, icons: { hash: '' } });
+
+function openApp(data) {
   let app;
   const document = { getElementById: () => ({ textContent: data }), addEventListener: (_, start) => start() };
   const Alpine = { directive() {}, data: (_, make) => { app = make(); } };
-  const source = ['graph.js', 'app.js'].map((f) => readFileSync(new URL(`../src/view/${f}`, import.meta.url), 'utf8')).join('');
   app = null;
   const context = { document, Alpine, URL, URLSearchParams, Path2D: class { moveTo() {} lineTo() {} bezierCurveTo() {} } };
-  runInNewContext(`${source}\nglobalThis.layout = (data) => layoutGraph(settleDomains(data), data, 1.4);`, context);
+  runInNewContext(`${appSource()}\nglobalThis.layout = (data) => layoutGraph(settleDomains(data), data, 1.4);`, context);
   app.layout = context.layout;
   return app;
 }
@@ -48,10 +49,10 @@ const atom = (kind, i, links = {}) => ({ id: `${kind}.motion-number-${i}`, kind,
 
 test('a large book renders every list and page without rescanning the book per row', () => {
   const n = 1000;
-  const app = openApp([
+  const app = openApp(bigBook([
     ...Array.from({ length: n }, (_, i) => atom('law', i)),
     ...Array.from({ length: n }, (_, i) => atom('case', i, { example_of: [`law.motion-number-${i}`] })),
-  ]);
+  ]));
   const start = performance.now();
   for (const kind of ['law', 'case']) {
     app.kind = kind;
@@ -64,7 +65,7 @@ test('a large book renders every list and page without rescanning the book per r
 });
 
 test('a changed atom shows everywhere it is used', () => {
-  const app = openApp([atom('law', 1), atom('case', 1, { example_of: ['law.motion-number-1'] })]);
+  const app = openApp(bigBook([atom('law', 1), atom('case', 1, { example_of: ['law.motion-number-1'] })]));
   const law = app.get('law.motion-number-1');
   assert.match(app.rowsHtml, /law 1.*1 case/s);
   app.replace({ [law.id]: () => ({ title: 'Renamed' }) });
@@ -78,7 +79,7 @@ test('the graph joins laws, cases and lenses by their real links, with no two do
   const cases = Array.from({ length: 50 }, (_, i) => atom('case', i, { example_of: [`law.motion-number-${i % 30}`] }));
   const shared = atom('case', 99, { example_of: ['law.motion-number-2', 'law.motion-number-3'] });
   const lens = atom('lens', 0, { derived_from: ['law.motion-number-0'] });
-  const app = openApp([...laws, ...cases, shared, lens]);
+  const app = openApp(bigBook([...laws, ...cases, shared, lens]));
   const data = app.graphData;
   assert.equal(data.edges.length, 1 + 50 + 2 + 1);
   assert.deepEqual([...data.near[shared.id]], ['law.motion-number-2', 'law.motion-number-3']);
@@ -87,4 +88,22 @@ test('the graph joins laws, cases and lenses by their real links, with no two do
   assert.equal(lines.length, data.edges.length);
   assert.equal(nodes.length, 40 + 51 + 1);
   for (const [i, a] of nodes.entries()) for (const b of nodes.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r, `${a.id} overlaps ${b.id}`);
+});
+
+test('the Brief page gives word for word what larp brief gives an agent', async () => {
+  const book = fileURLToPath(new URL('../examples/demo-book', import.meta.url));
+  const copy = join(home, 'demo');
+  cpSync(book, copy, { recursive: true });
+  larp(copy, 'capture', '--said', 'this bounce is too much', '--shown', 'a sheet that bounces in', 'Sheet bounce');
+  larp(copy, 'new', 'law', '--domain', 'motion', 'Sheets never bounce');
+  larp(copy, 'index');
+  const page = readFileSync(join(copy, 'views', 'book.html'), 'utf8');
+  const app = openApp(page.match(/<script id="larp-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+  for (const task of ['onboarding transitions for a mobile app', 'a sheet that bounces in', 'settings page for Orbit', 'zzqx']) {
+    assert.equal(`${app.briefOf(task).text}\n`, larp(copy, 'brief', '--book', copy, task));
+  }
+  const { text } = app.briefOf('a sheet that bounces in');
+  assert.match(text, /Sheet bounce \(case\.[^)]+\): “this bounce is too much”/);
+  assert.match(text, /Sheets never bounce.*draft, not approved yet/);
+  assert.doesNotMatch(text, /: ##/);
 });

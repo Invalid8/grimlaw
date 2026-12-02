@@ -3,12 +3,15 @@ import { relative } from 'node:path';
 
 const here = (p) => new URL(p, import.meta.url);
 const read = (p) => readFileSync(here(p), 'utf8');
+const inline = (p) => read(p).replace(/^import .*\n/gm, '').replace(/^export /gm, '');
 const font = (family, file) => `@font-face{font-family:"${family}";src:url(data:font/woff2;base64,${readFileSync(here(file)).toString('base64')}) format("woff2");font-weight:100 900;font-display:swap}`;
+
+export const appSource = () => `const { composeBrief, concepts, tagAtoms } = (() => {\n${inline('./book-roles.mjs')}${inline('./search.mjs')}${inline('./brief.mjs')}return { composeBrief, concepts, tagAtoms };\n})();\n` + read('./view/graph.js') + read('./view/app.js');
 
 const parts = () => ({
   page: read('./view/page.html'),
   style: read('./view/style.css'),
-  app: read('./view/graph.js') + read('./view/app.js'),
+  app: appSource(),
   alpine: read('../assets/vendor/alpine.min.js'),
   icons: JSON.parse(read('./view/icons.json')),
   fonts: font('Inter', '../assets/fonts/inter.woff2') + font('JetBrains Mono', '../assets/fonts/jetbrains-mono.woff2'),
@@ -20,7 +23,7 @@ export function renderView(book, atoms) {
   const meta = {
     name: book.config.name || book.name, owner,
     title: owner ? `${owner}’s grimoire` : book.config.name || book.name,
-    domains: book.config.domains || [], media: book.config.media || {},
+    domains: book.config.domains || [], media: book.config.media || {}, nerves: book.nerves || {},
   };
   const data = atoms.map((a) => ({
     id: a.id, kind: a.kind, title: a.title, domain: a.domain || '', status: a.status, since: a.since || '',
