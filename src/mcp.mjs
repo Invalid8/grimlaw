@@ -64,7 +64,7 @@ function dispatch(name, a, base) {
   }
 }
 
-const INSTRUCTIONS = 'larp is the owner\'s skill book. Call larp_brief before any task it covers and follow it; check your work against its lenses before showing it; when the owner praises or rejects something, call larp_capture with their exact words.';
+const INSTRUCTIONS = 'larp is the owner\'s skill book. Call larp_brief before any task it covers and follow it; check your work against its lenses before showing it; the owner talks in plain words and never needs to know a tool or command, so pick the right one for them; when the owner praises or rejects something, call larp_capture with their exact words.';
 
 export async function handle(msg, opts) {
   const { id, method, params = {} } = msg || {};

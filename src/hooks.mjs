@@ -13,10 +13,10 @@ export const isReaction = (prompt) => !/^\s*\//.test(prompt) && (VERDICT.test(pr
 
 const settingsPath = () => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json');
 const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
-const COMMAND = `"${process.execPath}" "${BIN}" hook prompt`;
-const ours = (h) => / hook prompt$/.test(h?.command || '') && h.command.includes('larp');
+const ours = (h) => / hook prompt( \w+)?$/.test(h?.command || '') && h.command.includes('larp');
+const command = (event) => `"${process.execPath}" "${BIN}" hook prompt${event === 'UserPromptSubmit' ? '' : ` ${event}`}`;
 
-export async function promptHook() {
+export async function promptHook(event = 'UserPromptSubmit') {
   try {
     let raw = '';
     for await (const chunk of process.stdin) raw += chunk;
@@ -26,41 +26,30 @@ export async function promptHook() {
     if (!book) return;
     const owner = book.config.owner || 'The owner';
     const additionalContext = `larp: ${owner} may be reacting to work you showed. If they praise or reject something, capture it today in their exact words: larp capture --book "${book.root}" --said "<their words>" --shown "<what they saw>" --verdict praise|reject --project <Project> <short title>. Then link it to the law larp suggests. If this is not a reaction, ignore this note.`;
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext } }));
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext } }));
   } catch {
     // A hook must never block a prompt.
   }
 }
 
-function readSettings() {
-  const p = settingsPath();
-  return { p, s: existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : {} };
-}
-function writeSettings(p, s) {
+const withoutOurs = (groups = []) => groups.map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => !ours(h)) })).filter((g) => g.hooks.length);
+const readSettings = (p) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : {});
+const installedIn = (p, event) => (readSettings(p).hooks?.[event] || []).some((g) => (g.hooks || []).some(ours));
+
+export function setHook(p, event, on) {
+  if (!on && !installedIn(p, event)) return;
+  const s = readSettings(p), rest = withoutOurs(s.hooks?.[event]);
+  s.hooks = { ...s.hooks, [event]: on ? [...rest, { hooks: [{ type: 'command', command: command(event) }] }] : rest };
+  if (!s.hooks[event].length) delete s.hooks[event];
+  if (!Object.keys(s.hooks).length) delete s.hooks;
   mkdirSync(dirname(p), { recursive: true });
   writeFileSync(p, JSON.stringify(s, null, 2) + '\n');
 }
-const withoutOurs = (groups = []) => groups.map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => !ours(h)) })).filter((g) => g.hooks.length);
 
 export function hooks(args) {
-  const [action = 'status'] = args;
-  const { p, s } = readSettings();
-  const current = s.hooks?.UserPromptSubmit || [];
-  const installed = current.some((g) => (g.hooks || []).some(ours));
-  if (action === 'install') {
-    s.hooks = { ...s.hooks, UserPromptSubmit: [...withoutOurs(current), { hooks: [{ type: 'command', command: COMMAND }] }] };
-    writeSettings(p, s);
-    return console.log(`Installed in ${p}.\nWhen a message reads like a reaction to work, your agent is reminded to capture it in your words. Undo with larp hooks remove.`);
-  }
-  if (action === 'remove') {
-    if (!installed) return console.log('Not installed.');
-    const rest = withoutOurs(current);
-    s.hooks = { ...s.hooks, UserPromptSubmit: rest };
-    if (!rest.length) delete s.hooks.UserPromptSubmit;
-    if (!Object.keys(s.hooks).length) delete s.hooks;
-    writeSettings(p, s);
-    return console.log(`Removed from ${p}.`);
-  }
+  const [action = 'status'] = args, p = settingsPath(), event = 'UserPromptSubmit', installed = installedIn(p, event);
+  if (action === 'install') { setHook(p, event, true); return console.log(`Installed in ${p}. larp connect does this for every agent on this machine.`); }
+  if (action === 'remove') { setHook(p, event, false); return console.log(installed ? `Removed from ${p}.` : 'Not installed.'); }
   if (action !== 'status') throw new Error('usage: larp hooks [install|remove]');
-  console.log(installed ? `Installed in ${p}. Remove with larp hooks remove.` : `Not installed. larp hooks install adds a Claude Code hook that reminds your agent to capture your reactions.`);
+  console.log(installed ? `Installed in ${p}.` : 'Not installed. larp connect sets up every agent on this machine.');
 }

@@ -6,7 +6,20 @@ You only need a shell and Node 18 or later: `npx @larp/cli <command>`, or `larp 
 
 ## Talking to {{owner}}
 
-Never ask {{owner}} to type larp commands or ids. Ask in plain words ("Shall I add this as a law: …?", "This clashes with your rule about X; keep yours?") and run the commands yourself when they agree. If they want to go through drafts themselves, tell them to run `larp review` in a terminal; it walks through each draft one key at a time.
+{{owner}} never needs to know a larp command or id: you know them, so you run them. Ask in plain words ("Shall I add this as a law: …?", "This clashes with your rule about X; keep yours?") and act when they agree. Answer in plain words too, with the rule and what they said, not command output.
+
+| When they say something like | You run |
+|---|---|
+| "open my book", "show me the graph", "let me go through the drafts" | `larp open` (it opens the app in their browser; Review, Graph and Brief are inside) |
+| "what's waiting for me?" | `larp review --list`, then tell them in plain words |
+| "what do I think about X?", "have I said anything about X?" | `larp find <words>`, then `larp show <id>` |
+| "why is that a rule?" | `larp show <id>` and quote the moment it came from |
+| "make this a rule", "from now on…", "never do that again" | capture their words, then draft or link the law (below) |
+| "yes, keep it" / "drop that one" | `larp approve <id>` / `larp retire <id> --reason "…"` |
+| "I changed my mind about X" | `larp supersede <old> <new>` |
+| "use my old rules file", "take this skill in" | `larp import <file>` / `larp absorb <folder>`; show them what it found, then add `--write` |
+| "save it to my other computer", "sync" | `larp sync` |
+| "use this in my other agents too" | `larp connect` |
 
 ## Before any task the book covers
 

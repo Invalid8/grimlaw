@@ -1,15 +1,16 @@
 import { createServer } from 'node:http';
-import { readFileSync, existsSync, mkdirSync, writeFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { handle, run } from './mcp.mjs';
 import { commands } from './commands.mjs';
-import { findBookRoot, openBook, walk } from './book.mjs';
+import { findBookRoot, openBook, resolveBooks, walk } from './book.mjs';
 import { withSync } from './sync.mjs';
 
 const OWNER_COMMANDS = new Set(['approve', 'retire', 'set', 'link', 'unlink', 'supersede']);
+const SRC = fileURLToPath(new URL('./', import.meta.url)), BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
 const VIEW_DIR = fileURLToPath(new URL('./view/', import.meta.url));
 const VIEW_SOURCES = [...['view', 'brief', 'search', 'book-roles'].map((n) => fileURLToPath(new URL(`./${n}.mjs`, import.meta.url))), ...readdirSync(VIEW_DIR).map((n) => join(VIEW_DIR, n))];
 
@@ -101,22 +102,33 @@ export function serve(opts) {
   return server;
 }
 
+function ownerKey(root) {
+  const file = join(root, '.larp', 'owner-key');
+  if (!existsSync(file)) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, randomBytes(24).toString('hex'), { mode: 0o600 });
+  }
+  return readFileSync(file, 'utf8').trim();
+}
+function browse(url) {
+  const [bin, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
+  spawn(bin, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+}
+const codeStamp = () => statSync(BIN).mtimeMs + readdirSync(SRC).reduce((n, f) => Math.max(n, statSync(join(SRC, f)).mtimeMs), 0);
+const runningFile = (root) => join(root, '.larp', 'view.json');
+const alive = (port) => fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) }).then((r) => r.ok).catch(() => false);
+
 export function viewBook(opts) {
   const root = opts.book ? resolve(opts.book) : findBookRoot();
   if (!root) throw new Error('Run larp view inside a book, or pass --book <path>.');
-  const keyFile = join(root, '.larp', 'owner-key');
-  if (!existsSync(keyFile)) {
-    mkdirSync(dirname(keyFile), { recursive: true });
-    writeFileSync(keyFile, randomBytes(24).toString('hex'), { mode: 0o600 });
-  }
-  const ownerToken = readFileSync(keyFile, 'utf8').trim();
+  const ownerToken = ownerKey(root);
   const server = createBookServer({ book: root, ownerToken });
   const announce = () => {
-    const url = `http://localhost:${server.address().port}/?owner=${ownerToken}`;
+    const { port } = server.address(), url = `http://localhost:${port}/?owner=${ownerToken}`;
+    writeFileSync(runningFile(root), JSON.stringify({ port, pid: process.pid, code: codeStamp() }));
+    if (opts.server) return;
     console.log(`Your book is open at ${url}\nApprove, retire and resolve right there. Ctrl+C to stop.`);
-    if (opts['no-open']) return;
-    const [bin, args] = process.platform === 'darwin' ? ['open', [url]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]];
-    spawn(bin, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
+    if (!opts['no-open']) browse(url);
   };
   server.once('error', (e) => {
     if (e.code !== 'EADDRINUSE') throw e;
@@ -124,4 +136,30 @@ export function viewBook(opts) {
   });
   server.listen(+(opts.port || process.env.PORT || 7338), '127.0.0.1', announce);
   return server;
+}
+
+export async function openApp(opts) {
+  const root = opts.book ? resolve(opts.book) : findBookRoot() || resolveBooks().find((b) => b.role === 'personal')?.root;
+  if (!root) throw new Error('No book yet. Make one first with larp init <folder> --owner <name>.');
+  const running = () => (existsSync(runningFile(root)) ? JSON.parse(readFileSync(runningFile(root), 'utf8')) : null);
+  let now = running();
+  const up = now && await alive(now.port);
+  if (up && now.code !== codeStamp()) { process.kill(now.pid); now = null; }
+  if (!up || !now) {
+    rmSync(runningFile(root), { force: true });
+    spawn(process.execPath, [BIN, 'view', '--server', '--book', root, ...(opts.port ? ['--port', String(opts.port)] : [])], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
+    for (let i = 0; i < 100 && !(now = running()); i++) await new Promise((r) => setTimeout(r, 50));
+    if (!now) throw new Error('The app did not start. Run larp view to see why.');
+  }
+  if (!opts['no-open']) browse(`http://localhost:${now.port}/?owner=${ownerKey(root)}`);
+  console.log(`The book is open in the browser at http://localhost:${now.port}/ and keeps running in the background. larp close stops it.`);
+}
+
+export async function closeApp(opts) {
+  const root = opts.book ? resolve(opts.book) : findBookRoot() || resolveBooks().find((b) => b.role === 'personal')?.root;
+  const now = root && existsSync(runningFile(root)) ? JSON.parse(readFileSync(runningFile(root), 'utf8')) : null;
+  if (!now || !await alive(now.port)) return console.log('The app is not running.');
+  process.kill(now.pid);
+  rmSync(runningFile(root), { force: true });
+  console.log('Stopped.');
 }

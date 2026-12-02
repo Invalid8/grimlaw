@@ -1,0 +1,116 @@
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { findBookRoot, openBook, resolveBooks } from './book.mjs';
+import { setHook } from './hooks.mjs';
+
+const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
+const at = (variable, ...path) => process.env[variable] || join(homedir(), ...path);
+const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
+const readJson = (p) => JSON.parse(read(p) || '{}');
+const write = (p, text) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, text); };
+
+function known() {
+  const claude = at('CLAUDE_CONFIG_DIR', '.claude'), codex = at('CODEX_HOME', '.codex'), gemini = join(homedir(), '.gemini');
+  const copilot = at('COPILOT_HOME', '.copilot'), cursor = join(homedir(), '.cursor');
+  const opencode = join(at('XDG_CONFIG_HOME', '.config'), 'opencode');
+  const codexRules = read(join(codex, 'AGENTS.override.md')).trim() ? 'AGENTS.override.md' : 'AGENTS.md';
+  const borrows = !existsSync(join(opencode, 'AGENTS.md')) && existsSync(join(claude, 'CLAUDE.md'));
+  return [
+    { name: 'Claude Code', home: claude, rules: join(claude, 'CLAUDE.md'), hook: [join(claude, 'settings.json'), 'UserPromptSubmit'] },
+    { name: 'Codex', home: codex, rules: join(codex, codexRules), hook: [join(codex, 'hooks.json'), 'UserPromptSubmit'], after: 'it will ask you to trust the reminder once' },
+    { name: 'Gemini CLI', home: gemini, rules: join(gemini, 'GEMINI.md'), hook: [join(gemini, 'settings.json'), 'BeforeAgent'] },
+    { name: 'OpenCode', home: opencode, rules: borrows ? null : join(opencode, 'AGENTS.md'), reads: 'reads Claude Code’s instructions' },
+    { name: 'Copilot CLI', home: copilot, rules: join(copilot, 'copilot-instructions.md') },
+    { name: 'Cursor', home: cursor, mcp: join(cursor, 'mcp.json') },
+  ].filter((a) => existsSync(a.home));
+}
+
+const BLOCK = /\n*<!-- larp:start[\s\S]*?<!-- larp:end -->\n*/;
+const tidy = (s) => (s.trim() ? `${s.trim()}\n` : '');
+
+function block(book) {
+  const owner = book.config.owner || 'The owner', covers = (book.config.domains || []).join(', ');
+  return `<!-- larp:start · written by larp connect, removed by larp disconnect -->
+## ${owner}'s larp book
+
+${owner} keeps how they judge work in a larp book at \`${book.root}\`. You run larp for them: they talk in plain words and never need to know a command.
+
+- **Before work the book covers**${covers ? ` (${covers})` : ''}: run \`larp brief --book "${book.root}" "<the task>"\`, follow it, and check your work against its questions before showing it.
+- **When ${owner} praises or rejects your work**: save it the same day, in their exact words, with \`larp capture\`.
+- **When they ask for anything about the book** ("open my book", "what's waiting for me", "add a rule", "why do we do it this way"), and before your first \`larp capture\`: run \`larp guide --book "${book.root}"\`. It says what to run.
+
+If \`larp\` is not found, use \`"${process.execPath}" "${BIN}"\`.
+<!-- larp:end -->`;
+}
+
+function teach(agent, book) {
+  if (agent.mcp) {
+    const s = readJson(agent.mcp);
+    s.mcpServers = { ...s.mcpServers, larp: { command: process.execPath, args: [BIN, 'mcp', '--book', book.root] } };
+    write(agent.mcp, `${JSON.stringify(s, null, 2)}\n`);
+    return 'can use your book through MCP';
+  }
+  if (!agent.rules) return agent.reads;
+  const before = read(agent.rules), rest = before.replace(BLOCK, '\n\n');
+  if (/\blarp\b/i.test(rest)) return 'already has your own words about larp, left as they are';
+  write(agent.rules, `${tidy(rest)}${rest.trim() ? '\n' : ''}${block(book)}\n`);
+  return 'knows your book';
+}
+
+function forget(agent) {
+  if (agent.hook) setHook(...agent.hook, false);
+  if (agent.mcp && read(agent.mcp)) {
+    const s = readJson(agent.mcp);
+    if (s.mcpServers?.larp) { delete s.mcpServers.larp; write(agent.mcp, `${JSON.stringify(s, null, 2)}\n`); }
+  }
+  if (agent.rules && BLOCK.test(read(agent.rules))) write(agent.rules, tidy(read(agent.rules).replace(BLOCK, '\n\n')));
+}
+
+const findBook = (opts) => {
+  const root = opts.book ? resolve(opts.book) : findBookRoot();
+  return root ? openBook(root) : resolveBooks().find((b) => b.role === 'personal');
+};
+const bookFor = (opts) => {
+  const book = findBook(opts);
+  if (!book) throw new Error('No book yet. Make one first with larp init <folder> --owner <name>.');
+  return book;
+};
+
+export const agentNames = () => known().map((a) => a.name);
+
+export function connect(opts = {}) {
+  const book = bookFor(opts), agents = known();
+  if (!agents.length) return console.log(`No agents found on this machine. Any agent that can run a command can still use the book: tell it to run \`larp guide --book "${book.root}"\`.`);
+  for (const agent of agents) {
+    const taught = teach(agent, book);
+    if (agent.hook) setHook(...agent.hook, true);
+    console.log(`${agent.name.padEnd(12)} ${taught}${agent.hook ? `, and is reminded to save your reactions${agent.after ? ` (${agent.after})` : ''}` : ''}`);
+  }
+  console.log('\nStart a new session in each and talk normally. Undo with larp disconnect.');
+}
+
+export function disconnect() {
+  for (const agent of known()) forget(agent);
+  console.log('Removed from every agent on this machine. Your book is untouched.');
+}
+
+const FIRST = `# Setting up larp for someone
+
+larp keeps how a person judges work (their rules, and the moments behind them) in a book any agent can read. There is no book on this machine yet. Do this for them; they should not have to type a command.
+
+1. Ask what name to use and where to keep the book (suggest \`~/grimoire\`).
+2. Run \`larp init <folder> --owner "<name>"\`. If \`larp\` is not installed, use \`npm i -g @larp/cli\` first.
+3. Ask whether they already have a rules file or a skill they like. If so, run \`larp import <file>\` or \`larp absorb <folder>\` from the book, tell them in plain words what it found, and add \`--write\` when they agree.
+4. Ask whether their other agents on this machine should know the book too. On a yes, run \`larp connect\`.
+5. Run \`larp guide\` again and follow it from now on. \`larp open\` shows them their book.
+`;
+
+export function guide(opts = {}) {
+  const book = findBook(opts);
+  if (!book) return console.log(FIRST);
+  const text = read(fileURLToPath(new URL('../templates/book/AGENTS.md', import.meta.url))).replace(/\r\n/g, '\n');
+  console.log(text.replaceAll('{{owner}}', book.config.owner || 'the owner').replace('This folder is', `\`${book.root}\` is`)
+    + `\nRun every command from \`${book.root}\`, or add \`--book "${book.root}"\`.`);
+}

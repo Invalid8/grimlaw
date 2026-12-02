@@ -22,12 +22,18 @@ larp is plain markdown files and a small engine with no dependencies. It works w
 
 ## Quick start
 
-```sh
-npm i -g @larp/cli
-larp init ~/grimoire --owner Ada                     # open your grimoire
-larp import ~/.claude/CLAUDE.md --write              # or start from the rules file you already have
-larp brief "design the onboarding screens for a mobile app"
-```
+Tell your agent:
+
+> Set up larp for me. Install it with `npm i -g @larp/cli`, then run `larp guide` and follow it.
+
+That is the only thing to copy. Your agent makes the book, offers to bring in a rules file you already have, and teaches the other agents on your machine about it. From then on you just talk:
+
+- *"This feels too fady."* Your words are saved, and become a rule once you agree.
+- *"What do I think about empty states?"*
+- *"Open my book."* It opens in the browser: read it, see how your rules connect, approve drafts.
+- *"I changed my mind about that one."*
+
+Prefer to do it yourself? `larp init ~/grimoire --owner Ada` asks the same questions.
 
 ## What's in a book
 
@@ -55,6 +61,8 @@ Atoms link to each other. A case is an `example_of` a law; a law is `derived_fro
 
 ## Commands
 
+Your agents know these, so you don't have to.
+
 ```sh
 larp brief "<task>"        # the briefing an agent reads first: laws, lenses, close cases, research
 larp find <words>          # search; --kind law|case|lens|knowledge|reference
@@ -77,26 +85,28 @@ larp check                 # broken links, duplicates, contradictions, project f
 larp eval                  # search recall against your exam
 ```
 
-## Hooking up your agents
+## Works with your agents
 
-Agents without a shell can use `larp mcp --book <path>`, an MCP server that can read, capture and draft. Approving, retiring and replacing laws stay with you.
+`larp connect` finds the agents on your machine and teaches each one in the place it already reads. Your agent runs it for you during setup, and you can ask for it again when you install a new one.
+
+| Agent | Learns about your book from | Reminded to save your reactions |
+|---|---|---|
+| Claude Code | `CLAUDE.md` | yes |
+| Codex | `AGENTS.md` | yes, after you trust the hook once |
+| Gemini CLI | `GEMINI.md` | yes |
+| OpenCode | `AGENTS.md`, or Claude Code's file if it has none | from its instructions |
+| Copilot CLI | `copilot-instructions.md` | from its instructions |
+| Cursor | MCP | from its instructions |
+
+Each gets one short marked section; everything else in the file stays as it was, and `larp disconnect` takes it out. The reminder reads each message you send, and adds a note only when it sounds like a reaction to work. It never blocks a message.
+
+Any other agent that can run a command works too: tell it to run `larp guide`. Agents that can't run commands use the MCP server, which can read, capture and draft, while approving stays with you:
 
 ```json
 { "mcpServers": { "larp": { "command": "npx", "args": ["-y", "@larp/cli", "mcp", "--book", "/path/to/grimoire"] } } }
 ```
 
-Agents with a shell need nothing extra.
-
-Agents forget to capture. If you use Claude Code, `larp hooks install` adds a hook that reads each message you send: when it talks about the interface or judges the work, your agent gets a short note to capture it in your words. It never blocks a message and stays quiet otherwise. `larp hooks remove` takes it out.
-
-`larp init` writes an `AGENTS.md` into the book that explains the whole loop to any agent: brief before work, check lenses before showing, capture cases when you react, draft laws for you to approve. Point your agent at it from your project or global instructions, for example in `CLAUDE.md`, `AGENTS.md` or Cursor rules:
-
-```md
-My design taste lives in my larp book at ~/my-book. Read its AGENTS.md once. Before design work, run
-`larp brief "<task>"` and follow it; when I praise or reject something, capture it in the book.
-```
-
-It works with any agent that can run a shell command: Claude Code, Codex, Cursor, Gemini CLI and others. `views/laws.md` is the whole book as one file, for tools that only read a single file.
+For a plain chat, open Brief in the app and press **Copy for an agent**. `views/laws.md` is the whole book as one file.
 
 ## Stacking books
 
