@@ -59,6 +59,19 @@ Atoms link to each other. A case is an `example_of` a law; a law is `derived_fro
 
 **Nerves** (`nerves.json`) map everyday words to concepts, so searching "fady" also finds crossfades and opacity. When a search misses something, you add a word to the nerves, and an exam (`evals/queries.json`) makes sure search only gets better.
 
+## What an agent gets
+
+Before it starts, an agent runs `larp brief "<the task>"` and gets:
+
+- **Laws for this task**: the closest rules, and the rules of the medium it names. A web app gets web rules, not phone ones.
+- **Hard rules, whatever you make**: your strongest rules that hold everywhere, so the important ones are never left out.
+- **What the book does not know**: when your book has little for this task, it says so, and tells the agent to ask you for a reference before it designs instead of guessing a style.
+- **Questions to check** before it shows you anything, and **your closest moments** in your own words, including something you praised, so it sees what won and not only what was rejected.
+
+Before it shows you the work, it runs `larp look <page>`: screenshots at phone and desktop sizes, in light and dark, taken with the Chrome or Edge already on your computer. An agent that can't see its work says so instead of handing it over.
+
+When you react, it saves your words. When they don't say why ("great work"), it asks you one short question and adds your answer. When you point it to an app or a screenshot you like, it saves that as a reference, so the next agent starts from it. That is how a book learns what a whole piece should look like, not only its details.
+
 ## Commands
 
 Your agents know these, so you don't have to.
@@ -69,6 +82,8 @@ larp find <words>          # search; --kind law|case|lens|knowledge|reference
 larp show <id>
 
 larp capture --said "feels too fady" --shown "crossfade between steps" --verdict reject --law motion.fluid-over-fady "Onboarding buttons"
+larp capture --add <case> --said "…"   # add the answer to "what did you like?" to the same case
+larp look index.html       # phone and desktop screenshots, light and dark, before showing the work
 larp new law --domain motion --force always --scope universal --basis taste "Fluid over fady"
 
 larp import CLAUDE.md --write   # start from an existing rules file
@@ -79,9 +94,10 @@ larp link <id> related <id> # also: unlink, supersede <old> <new>; pairs are mir
 larp distill [--write]     # group cases that say the same thing; find their law or draft one
 larp distill --all         # find laws that say the same thing
 
-larp view                  # open your grimoire in the browser (with no book yet, it makes one with you): browse it, see how laws connect, preview a brief, approve drafts
+larp open                  # open your grimoire in the browser and keep it running (larp close stops it). With no book yet, it makes one with you
+larp view                  # the same, in the foreground
 larp index                 # tag atoms, link cases to laws, rebuild views/ (INDEX.md, laws.md, graph.json)
-larp check                 # broken links, duplicates, contradictions, project facts leaking into universal laws
+larp check                 # broken links, duplicates, contradictions, project facts leaking into universal laws. The app shows these under Review, Check, with fixes
 larp eval                  # your exam: which searches find their law, and which laws a task brings up
 ```
 
@@ -98,7 +114,9 @@ larp eval                  # your exam: which searches find their law, and which
 | Copilot CLI | `copilot-instructions.md` | from its instructions |
 | Cursor | MCP | from its instructions |
 
-Each gets one short marked section; everything else in the file stays as it was, and `larp disconnect` takes it out. The reminder reads each message you send, and adds a note only when it sounds like a reaction to work. It never blocks a message.
+Each gets one short marked section; everything else in the file stays as it was, and `larp disconnect` takes it out. When larp improves, that section updates itself the next time you send an agent a message, so you never run `larp connect` again for it. The reminder reads each message you send, and adds a note only when it sounds like a reaction to work. It never blocks a message.
+
+Some agents, like Codex, may write your book's files but not use git there. What they save waits, and the next larp that can use git pushes it.
 
 Any other agent that can run a command works too: tell it to run `larp guide`. Agents that can't run commands use the MCP server, which can read, capture and draft, while approving stays with you:
 
