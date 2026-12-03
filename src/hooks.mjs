@@ -26,6 +26,7 @@ export async function promptHook(event = 'UserPromptSubmit') {
     const book = resolveBooks().find((b) => b.role === 'personal');
     if (!book) return;
     if (waiting(book)) spawn(process.execPath, [BIN, 'sync', '--book', book.root], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
+    (await import('./agents.mjs')).refresh(book);
     if (!isReaction(prompt)) return;
     const owner = book.config.owner || 'The owner';
     const additionalContext = `larp: ${owner} may be reacting to work you showed. If they praise or reject something, capture it today in their exact words: larp capture --book "${book.root}" --said "<their words>" --shown "<what they saw>" --verdict praise|reject --project <Project> <short title>. If their words don't say what worked or what was wrong, ask one short question and save the answer too. Then link it to the law larp suggests, if one truly says the same. If this is not a reaction, ignore this note.`;

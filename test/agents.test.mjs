@@ -47,6 +47,12 @@ test('connect teaches every agent in its own place and disconnect leaves no trac
   assert.equal(json('.gemini', 'settings.json').hooks.BeforeAgent.length, 1);
   assert.deepEqual(Object.keys(json('.cursor', 'mcp.json').mcpServers), ['other', 'larp']);
 
+  const fresh = file('.codex', 'AGENTS.md');
+  writeFileSync(join(home, '.codex', 'AGENTS.md'), fresh.replace(/- \*\*Before you show[^\n]*\n/, '- An old line from an older larp.\n'));
+  execFileSync('node', [BIN, 'hook', 'prompt'], { cwd: home, env, input: '{"prompt":"what time is it"}' });
+  assert.equal(file('.codex', 'AGENTS.md'), fresh);
+  assert.equal(file('.claude', 'CLAUDE.md'), '- My taste lives in my larp book.\n');
+
   const said = execFileSync('node', [BIN, 'hook', 'prompt', 'BeforeAgent'], { cwd: home, env, encoding: 'utf8', input: JSON.stringify({ prompt: 'this looks sloppy' }) });
   assert.equal(JSON.parse(said).hookSpecificOutput.hookEventName, 'BeforeAgent');
 

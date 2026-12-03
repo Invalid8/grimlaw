@@ -81,6 +81,14 @@ const bookFor = (opts) => {
   return book;
 };
 
+// A note written by an older larp goes stale as larp learns. Notes that are there get the current words; none is added.
+export function refresh(book) {
+  for (const agent of known()) {
+    const text = agent.rules && read(agent.rules), now = block(book);
+    if (text && BLOCK.test(text) && !text.includes(now)) write(agent.rules, text.replace(BLOCK, (old) => `${old.match(/^\n*/)[0]}${now}${old.match(/\n*$/)[0]}`));
+  }
+}
+
 export const agentNames = () => known().map((a) => a.name);
 
 export function connect(opts = {}) {
