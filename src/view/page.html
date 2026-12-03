@@ -42,11 +42,11 @@
     </header>
   </template>
 
-  <template x-if="mode === 'books' || startTitle">
+  <template x-if="pageBar">
     <header class="bar">
       <div class="bar-side">
         <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
-        <span class="slash">/</span><span class="focus-title" x-text="startTitle || 'Books'"></span>
+        <span class="slash">/</span><span class="focus-title" x-text="pageBar"></span>
       </div>
       <button class="icon-btn outlined" @click="leave()" aria-label="Close (Esc)"><svg class="i" width="16" height="16" viewBox="0 0 24 24" x-icon="'x'"></svg></button>
     </header>
@@ -249,6 +249,10 @@
           </template>
           <p class="q-empty" x-show="!loose.length">Every case has a law.</p>
         </div>
+        <div class="group">
+          <div class="q-head mono"><span>Check</span><span x-text="problems.length"></span></div>
+          <a class="q-item" href="#/check"><span class="t" x-text="!problems.length ? 'Nothing needs fixing' : problems.length === 1 ? problems[0].title : `${problems.length} things need fixing`"></span></a>
+        </div>
       </nav>
 
       <section class="focus" :class="{ 'phone-hidden': !phoneOpen }">
@@ -396,6 +400,30 @@
         <div><span class="bk-field"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'git-branch'"></svg><input id="pack" x-model="bk.from" placeholder="github:user/pack" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"></span><button class="btn primary" :disabled="bk.adding || !bk.from.trim()" x-text="bk.adding ? 'Adding…' : 'Add as pack'"></button></div>
         <p class="note" role="status" :class="{ err: noteErr }" x-text="note"></p>
       </form>
+    </main>
+  </template>
+
+  <template x-if="mode === 'check'">
+    <main class="page check">
+      <div class="pl-title">
+        <h1 x-text="!problems.length ? 'Nothing needs fixing' : problems.length === 1 ? '1 thing needs fixing' : `${problems.length} things need fixing`"></h1>
+        <p x-text="problems.length ? 'Agents still read your book, but these can send them the wrong way.' : 'Every link leads somewhere, every law has its labels, and no project’s colours sit in a general law.'"></p>
+      </div>
+      <template x-for="p in problems" :key="p.key">
+        <section class="ck">
+          <span class="ck-icon" :class="'c-' + p.tone"><svg class="i" width="16" height="16" viewBox="0 0 24 24" x-icon="p.icon"></svg></span>
+          <div class="txt"><h2 x-text="p.title"></h2><p x-text="p.line"></p><a class="mono" :href="href(p.a.id)" x-text="p.detail"></a></div>
+          <div class="ck-fix">
+            <template x-if="p.projects && owner && p.projects.length"><label class="btn">Move to a project spec<svg class="i" width="13" height="13" viewBox="0 0 24 24" x-icon="'chevron-down'"></svg><select aria-label="Move it to which project?" :disabled="busy" @change="fix(p, 'project', $event.target.value)"><option value="">Which project?</option><template x-for="x in p.projects" :key="x"><option :value="x" x-text="x"></option></template></select></label></template>
+            <template x-if="p.fine && owner"><button class="text-btn" :disabled="busy" @click="fix(p, 'fine')">It’s only an example</button></template>
+            <template x-if="p.to && owner"><button class="btn" :disabled="busy" @click="fix(p, 'link')" x-text="p.near ? 'Relink' : 'Remove the link'"></button></template>
+            <template x-if="p.edit && owner"><button class="btn" @click="edit(p.a)">Fix it</button></template>
+            <template x-if="p.copy"><button class="btn" @click="copy(p.copy)">Copy its path</button></template>
+          </div>
+        </section>
+      </template>
+      <p class="note" role="status" :class="{ err: noteErr }" x-show="note || (problems.length && !owner)" x-text="note || 'Opened as a file. Run larp view to fix these here.'"></p>
+      <span class="mono ck-foot" x-text="`Checked just now · ${count('law')} laws · ${count('case')} cases`"></span>
     </main>
   </template>
 

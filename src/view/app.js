@@ -436,7 +436,7 @@ document.addEventListener('alpine:init', () => {
       if (this.mode === 'edit' && !this.edId) return '#/write';
       if (this.mode === 'edit') return `#/edit/${encodeURIComponent(this.edId)}`;
       if (this.mode === 'graph') return this.graphHref(this.g.sel);
-      if (this.mode === 'books' || this.mode === 'new') return '#/' + this.mode;
+      if (['books', 'new', 'check'].includes(this.mode)) return '#/' + this.mode;
       if (STARTS[this.mode]) return `#/${this.mode}?` + new URLSearchParams({ file: this.st.path });
       if (this.mode === 'brief') return '#/brief' + (this.b.task ? '?' + new URLSearchParams({ task: this.b.task }) : '');
       if (this.mode === 'review') return '#/review' + (this.rv.kind && this.rv.id ? `/${this.rv.kind}/${encodeURIComponent(this.rv.id)}` : '');
@@ -450,6 +450,7 @@ document.addEventListener('alpine:init', () => {
       if (this.mode === 'edit') return `Edit ${this.get(this.edId)?.title || ''} · larp`;
       if (this.mode === 'review') { const it = this.rvItem; return `${it ? (it.a || it.f.mine).title + ' · ' : ''}Review · larp`; }
       if (this.mode === 'books') return 'Books · larp';
+      if (this.mode === 'check') return 'Check · larp';
       if (this.mode === 'brief') return `${this.b.task ? this.b.task + ' · ' : ''}Brief · ${this.book.title}`;
       if (this.mode === 'graph') return `${this.g.sel ? this.get(this.g.sel).title : 'Graph'} · ${this.book.title}`;
       return `${this.sel && this.current ? this.current.title : this.listTitle} · ${this.book.title}`;
@@ -517,6 +518,7 @@ document.addEventListener('alpine:init', () => {
         this.projectDraft = null;
         return;
       }
+      if (parts[0] === 'check') { this.mode = 'check'; this.phoneOpen = false; return; }
       if (parts[0] === 'books' && this.local) {
         this.mode = 'books';
         this.phoneOpen = false;
@@ -632,6 +634,48 @@ document.addEventListener('alpine:init', () => {
         }
       }
       return out;
+    },
+    get problems() { return this.memo('problems', () => this.problemsOf()); },
+    problemsOf() {
+      const found = problemsIn(this.atoms, DATA.book).filter((p) => p.type !== 'fight'), out = [], links = new Map();
+      const name = (id) => id.replace(/^case\.[\d-]+/, '').split('.').pop().replace(/-/g, ' '), and = (list) => list.join(', ').replace(/, ([^,]*)$/, ' and $1');
+      for (const p of found) {
+        const { a } = p, base = { key: `${p.type}:${a.id}:${p.field || ''}`, a, detail: a.id };
+        if (p.type === 'leak') {
+          const mine = [...new Set([...a.projects, ...this.casesOf(a).flatMap((c) => c.projects)])], all = [...new Set(this.atoms.flatMap((x) => [...x.projects, ...(x.scope.startsWith('project:') ? [x.scope.slice(8)] : [])]))].sort();
+          const what = p.colours.length ? (p.fonts.length ? 'colours and fonts' : 'colours') : 'font';
+          out.push({ ...base, icon: 'palette', tone: 'spec', title: `A project’s ${what} ${what === 'font' ? 'is' : 'are'} in a general law`, line: `“${a.title}” mentions ${and([...p.colours, ...p.fonts])}. An agent working on any other project could pick it up.`, detail: `universal law · ${a.id}`, projects: [...mine, ...all.filter((x) => !mine.includes(x))], fine: true });
+        } else if (p.type === 'link') {
+          const hit = links.get(p.to) || { ...base, key: 'link:' + p.to, icon: 'unlink', tone: 'never', title: `A link points at a ${p.to.startsWith('case.') ? 'case' : p.to.startsWith('lens.') ? 'lens' : p.to.startsWith('know.') ? 'note' : p.to.startsWith('ref.') ? 'reference' : 'law'} that no longer exists`, from: [], to: p.to };
+          if (!hit.from.length) { links.set(p.to, hit); out.push(hit); }
+          hit.from.push({ id: a.id, link: p.link });
+        } else if (p.type === 'twin') out.push({ ...base, key: `twin:${a.path}`, icon: 'copy', tone: 'never', title: 'Two files use the same id', line: `${a.path} and ${p.other} are both called ${a.id}, so links can reach the wrong one. Rename one in its file.`, copy: a.path });
+        else if (p.type === 'source') out.push({ ...base, icon: 'lightbulb', tone: 'muted', title: 'A research note has no source', line: `“${a.title}” doesn’t say where it came from, so an agent can’t tell how far to trust it.`, copy: a.path });
+        else out.push({ ...base, icon: KIND_ICON[a.kind] || 'hash', tone: 'muted', title: `${cap(KIND_ICON[a.kind] ? a.kind : 'file')} with no valid ${p.field}`, line: `“${a.title || a.id}” needs one before agents can weigh it.`, ...(a.kind === 'law' && p.field !== 'kind' && p.field !== 'status' ? { edit: true } : { copy: a.path }) });
+      }
+      for (const p of links.values()) {
+        const near = closest(p.to, this.atoms), n = p.from.length, one = this.get(p.from[0].id);
+        p.near = near;
+        p.line = `${n === 1 ? `“${one.title}” links` : `${n} of your laws and cases link`} to “${name(p.to)}”, which is gone.${near ? ` “${near.title}” looks like the same one.` : ''}`;
+        p.detail = p.from[0].id + (n > 1 ? ` +${n - 1}` : '');
+      }
+      const rank = { spec: 0, never: 1, muted: 2 };
+      return out.sort((x, y) => rank[x.tone] - rank[y.tone]);
+    },
+    async fix(p, how, value) {
+      if (!this.owner) return this.copy('larp check');
+      const { a } = p;
+      if (how === 'project' && value) {
+        if (await this.act([{ cmd: 'set', args: [a.id, 'scope', 'project:' + value] }, { cmd: 'set', args: [a.id, 'force', 'spec'] }], '') === true) this.replace({ [a.id]: () => ({ scope: 'project:' + value, force: 'spec' }) });
+      } else if (how === 'fine') {
+        const keywords = [...a.keywords, 'example-values'];
+        if (await this.act([{ cmd: 'set', args: [a.id, 'keywords', keywords.join(', ')] }], '') === true) this.replace({ [a.id]: () => ({ keywords }) });
+      } else if (how === 'link') {
+        const steps = p.from.flatMap((f) => [{ cmd: 'unlink', args: [f.id, f.link, p.to] }, ...(p.near && p.near.id !== f.id ? [{ cmd: 'link', args: [f.id, f.link, p.near.id] }] : [])]);
+        if (await this.act(steps, '') !== true) return;
+        const links = (x) => Object.fromEntries(Object.entries(x.links).map(([t, ids]) => [t, p.from.some((f) => f.id === x.id && f.link === t) ? [...new Set([...ids.filter((id) => id !== p.to), ...(p.near && p.near.id !== x.id ? [p.near.id] : [])])] : ids]));
+        this.replace(Object.fromEntries(p.from.map((f) => [f.id, (x) => ({ links: links(x) })])));
+      }
     },
     get waiting() { return this.drafts.length + this.fights.length; },
     get rvItem() { const { kind, id } = this.rv; return this.memo(`rv:${kind}:${id}`, () => this.rvOf(kind, id)); },
@@ -889,6 +933,7 @@ document.addEventListener('alpine:init', () => {
     get canStart() { return this.local && this.owner && !this.first; },
     startFrom(how) { this.canStart ? this.openPicker(STARTS[how][0]) : this.copy(how === 'import' ? 'larp import <rules file> --write' : 'larp absorb <skill folder> --write'); },
     get startTitle() { return STARTS[this.mode]?.[1]; },
+    get pageBar() { return this.startTitle || { books: 'Books', check: 'Check' }[this.mode] || ''; },
     async planFrom(path) {
       const how = this.mode;
       this.st = { path, plan: null, html: '' };
@@ -1084,14 +1129,14 @@ document.addEventListener('alpine:init', () => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!this.first) this.search.open ? (this.search.open = false) : this.openSearch(); return; }
       if (e.key === 'Escape' && this.mode === 'edit' && !this.search.open) { if (!this.dirty) this.closeEdit(); return; }
-      if (e.key === 'Escape') { if (this.search.open || this.pk.open || document.querySelector(':popover-open')) return; else if (this.mode === 'books' || STARTS[this.mode] || this.mode === 'new') { if (!this.first) this.leave(); return; } else if (this.mode === 'brief') { e.target.blur(); return; } else if (this.phoneOpen && innerWidth <= 640) this.back(); else if (this.mode === 'review') this.leaveReview(); else if (this.mode === 'graph' && this.g.sel) this.pickNode(''); return; }
+      if (e.key === 'Escape') { if (this.search.open || this.pk.open || document.querySelector(':popover-open')) return; else if (this.mode === 'books' || this.mode === 'check' || STARTS[this.mode] || this.mode === 'new') { if (!this.first) this.leave(); return; } else if (this.mode === 'brief') { e.target.blur(); return; } else if (this.phoneOpen && innerWidth <= 640) this.back(); else if (this.mode === 'review') this.leaveReview(); else if (this.mode === 'graph' && this.g.sel) this.pickNode(''); return; }
       if (this.mode === 'edit') {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.save(); }
         return;
       }
       if (typing || this.search.open || this.pk.open || this.nb.open || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === '/') { e.preventDefault(); this.openSearch(); return; }
-      if (this.mode === 'books' || this.mode === 'new' || STARTS[this.mode]) return;
+      if (this.mode === 'books' || this.mode === 'check' || this.mode === 'new' || STARTS[this.mode]) return;
       if (this.local && this.home === this.mode && e.key === 'n') { e.preventDefault(); this.enter('new'); return; }
       if (this.local && this.home === this.mode && e.key === 'o') { e.preventDefault(); this.openPicker('book'); return; }
       const jump = this.home === this.mode && MODES.find(([, , , , k]) => k.toLowerCase() === e.key);

@@ -15,7 +15,7 @@ import { withSync } from './sync.mjs';
 const OWNER_COMMANDS = new Set(['approve', 'retire', 'set', 'link', 'unlink', 'supersede']);
 const SRC = fileURLToPath(new URL('./', import.meta.url)), BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
 const VIEW_DIR = fileURLToPath(new URL('./view/', import.meta.url));
-const VIEW_SOURCES = [...['view', 'shelf', 'brief', 'search', 'book-roles'].map((n) => fileURLToPath(new URL(`./${n}.mjs`, import.meta.url))), ...readdirSync(VIEW_DIR).map((n) => join(VIEW_DIR, n))];
+const VIEW_SOURCES = [...['view', 'shelf', 'problems', 'brief', 'search', 'book-roles'].map((n) => fileURLToPath(new URL(`./${n}.mjs`, import.meta.url))), ...readdirSync(VIEW_DIR).map((n) => join(VIEW_DIR, n))];
 
 function bookStamp(root) {
   const files = [...walk(join(root, 'atoms')), join(root, 'larp.json'), join(root, 'nerves.json'), join(root, 'views', 'book.html'), ...VIEW_SOURCES];

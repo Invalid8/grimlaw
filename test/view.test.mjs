@@ -108,6 +108,19 @@ test('the Brief page gives word for word what larp brief gives an agent', async 
   assert.doesNotMatch(text, /: ##/);
 });
 
+test('the Check page groups broken links, finds the law they meant, and says when nothing is wrong', () => {
+  const good = { ...atom('law', 1), projects: ['Orbit'], body: 'Use #2563EB (seen as #7CA9FF).' };
+  const lost = (i) => atom('case', i, { example_of: ['law.motion-number-one-1'] });
+  const app = openApp(bigBook([good, { ...atom('law', 2), basis: 'vibes' }, lost(1), lost(2)]));
+  const found = app.problems;
+  assert.deepEqual([...found].map((p) => p.key.split(':')[0]), ['leak', 'link', 'label']);
+  assert.match(found[0].line, /mentions #2563EB\. /);
+  assert.deepEqual([...found[0].projects], ['Orbit']);
+  assert.equal(found[1].near.id, good.id);
+  assert.equal(found[1].from.length, 2);
+  assert.equal(openApp(bigBook([atom('law', 1)])).problems.length, 0);
+});
+
 test('the app lists your books, switches between them, and only its owner can', async () => {
   const at = join(home, 'shelf'), here = { ...env, XDG_CONFIG_HOME: join(at, 'config'), XDG_DATA_HOME: join(at, 'data'), XDG_CACHE_HOME: at };
   const run = (...args) => execFileSync('node', [BIN, ...args], { cwd: home, env: here, encoding: 'utf8' });

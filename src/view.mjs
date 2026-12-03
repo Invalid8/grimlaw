@@ -10,7 +10,7 @@ const read = (p) => readFileSync(here(p), 'utf8').replace(/\r\n/g, '\n');
 const inline = (p) => read(p).replace(/^import .*\n/gm, '').replace(/^export /gm, '');
 const font = (family, file) => `@font-face{font-family:"${family}";src:url(data:font/woff2;base64,${readFileSync(here(file)).toString('base64')}) format("woff2");font-weight:100 900;font-display:swap}`;
 
-export const appSource = () => `const { composeBrief, concepts, tagAtoms } = (() => {\n${inline('./book-roles.mjs')}${inline('./search.mjs')}${inline('./brief.mjs')}return { composeBrief, concepts, tagAtoms };\n})();\n` + read('./view/graph.js') + read('./view/app.js');
+export const appSource = () => `const { composeBrief, concepts, tagAtoms, problemsIn, closest } = (() => {\n${inline('./book-roles.mjs')}${inline('./search.mjs')}${inline('./brief.mjs')}${inline('./problems.mjs')}return { composeBrief, concepts, tagAtoms, problemsIn, closest };\n})();\n` + read('./view/graph.js') + read('./view/app.js');
 
 const parts = () => ({
   page: read('./view/page.html'),
@@ -23,7 +23,7 @@ const parts = () => ({
 
 export function bookData(book, atoms) {
   const owner = book.config.owner || '';
-  const meta = { name: book.name, owner, title: bookTitle(book), domains: book.config.domains || [], media: book.config.media || {}, nerves: book.nerves || {} };
+  const meta = { name: book.name, owner, title: bookTitle(book), domains: book.config.domains || [], media: book.config.media || {}, nerves: book.nerves || {}, leakCheck: book.config.leakCheck || {} };
   return { book: meta, atoms: atoms.map((a) => ({
     id: a.id, kind: a.kind, title: a.title, domain: a.domain || '', status: a.status, since: a.since || '',
     force: a.force || '', scope: a.scope || '', basis: a.basis || '', confidence: a.confidence || '',

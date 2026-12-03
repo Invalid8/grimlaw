@@ -5,6 +5,7 @@ import { parseAtom, parseHeader, KINDS, LINK_TYPES, FORCES, BASES, KIND_DIR, res
 import { composeBrief, badge, firstSentence } from './brief.mjs';
 import { importRules, readText, rulesIn } from './import.mjs';
 import { addBook, expand, readBook, removeBook, updateBooks } from './shelf.mjs';
+import { problemsIn, scopeFits } from './problems.mjs';
 import { renderView } from './view.mjs';
 import { sync as syncBook, isRepo, remoteOf } from './sync.mjs';
 import { hostname } from 'node:os';
@@ -14,7 +15,7 @@ const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), '..', 'templates
 const today = () => new Date().toISOString().slice(0, 10);
 
 const media = (book) => book.config.media || {};
-const scopeOk = (scope, book) => scope === 'universal' || Object.hasOwn(media(book), scope) || /^project:\S/.test(scope || '');
+const scopeOk = (scope, book) => scopeFits(scope, media(book));
 const scopeTier = (s = 'universal') => (s === 'universal' ? 0 : s.startsWith('project:') ? 2 : 1);
 const short = (a) => `${badge(a)}${a.ref}  ${a.title}${a.status !== 'approved' ? `  (${a.status})` : ''}`;
 
@@ -277,28 +278,8 @@ export const commands = {
   },
 
   check(args, opts) {
-    const { home, atoms, byId } = homeOnly(opts);
-    const problems = [], seen = new Map();
-    const fonts = new RegExp(`\\b(${(home.config.leakCheck?.fonts || []).map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '(?!)'})\\b`, 'gi');
-    for (const a of atoms) {
-      if (seen.has(a.id)) problems.push(`duplicate id ${a.id}: ${rel(home, a.path)} and ${rel(home, seen.get(a.id))}`);
-      seen.set(a.id, a.path);
-      if (!KINDS.includes(a.kind)) problems.push(`${a.id}: unknown kind ${a.kind}`);
-      for (const f of ['title', 'status']) if (!a[f]) problems.push(`${a.id}: missing ${f}`);
-      for (const t of LINK_TYPES) for (const id of a.links[t]) if (!byId.has(id) && !id.includes(':')) problems.push(`${a.id}: ${t} points at missing ${id}`);
-      if (a.kind === 'knowledge' && !(a.sources || []).length) problems.push(`${a.id}: knowledge with no sources`);
-      for (const id of a.links.contradicts) problems.push(`contradiction to resolve: ${a.id} ↔ ${id}`);
-      if (a.kind === 'law') {
-        if (!FORCES.includes(a.force)) problems.push(`${a.id}: force must be one of ${FORCES.join('|')}`);
-        if (!scopeOk(a.scope, home)) problems.push(`${a.id}: scope must be universal, project:<Name>, or a medium from larp.json (${Object.keys(media(home)).join(', ') || 'none defined'})`);
-        if (!BASES.includes(a.basis)) problems.push(`${a.id}: basis must be one of ${BASES.join('|')}`);
-        if (a.scope === 'universal' && !a.keywords.includes('example-values')) {
-          const rule = a.body.replace(/\([^()]*\)/g, '');
-          const hits = [...new Set([...(rule.match(/#[0-9a-fA-F]{6}\b/g) || []), ...(rule.match(fonts) || [])])];
-          if (hits.length) problems.push(`possible project fact in universal law ${a.id}: ${hits.join(', ')}. Move it to a project-scoped spec, or add the keyword example-values if it is only an example.`);
-        }
-      }
-    }
+    const { home, atoms } = homeOnly(opts);
+    const problems = problemsIn(atoms.map((a) => ({ ...a, path: rel(home, a.path) })), home.config).map((p) => p.say);
     console.log(problems.length ? problems.join('\n') : 'no problems');
     const unbacked = atoms.filter((a) => a.kind === 'law' && !a.links.derived_from.length).length;
     if (unbacked) console.log(`${unbacked} laws have no case or source behind them yet.`);
