@@ -2,7 +2,9 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
 import { resolveBooks } from './book.mjs';
+import { waiting } from './sync.mjs';
 
 const VERDICT = /\b(ugly|sloppy|generic|cramped|messy|clunky|awful|terrible|poor(ly)?|weird|wrong|broken|cheap|boring|noisy|busy|squeezed|floating|unbalanced|misaligned|janky|basic|slop|love (it|this|that)|nice|perfect|beautiful|much better|this is it|i like (it|this|that)|i don'?t like|not good|looks good|feels good)\b/i;
 const SENSE = /\b(feels?|looks?|reads?|sits?|moves?)\b[^.?!]{0,40}\b(too|not|off|weird|wrong|better|right|bad|good|odd|heavy|light)\b/i;
@@ -21,9 +23,10 @@ export async function promptHook(event = 'UserPromptSubmit') {
     let raw = '';
     for await (const chunk of process.stdin) raw += chunk;
     const { prompt = '' } = JSON.parse(raw || '{}');
-    if (!isReaction(prompt)) return;
     const book = resolveBooks().find((b) => b.role === 'personal');
     if (!book) return;
+    if (waiting(book)) spawn(process.execPath, [BIN, 'sync', '--book', book.root], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
+    if (!isReaction(prompt)) return;
     const owner = book.config.owner || 'The owner';
     const additionalContext = `larp: ${owner} may be reacting to work you showed. If they praise or reject something, capture it today in their exact words: larp capture --book "${book.root}" --said "<their words>" --shown "<what they saw>" --verdict praise|reject --project <Project> <short title>. If their words don't say what worked or what was wrong, ask one short question and save the answer too. Then link it to the law larp suggests, if one truly says the same. If this is not a reaction, ignore this note.`;
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext } }));

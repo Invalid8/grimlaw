@@ -36,6 +36,23 @@ test('a book syncs between two machines through a private remote', () => {
   assert.ok(!git(pc, 'ls-files').includes('views/'));
 });
 
+test('what an agent saved without git is pushed by the next larp that can', async () => {
+  const last = () => git(home, '--git-dir', remote, 'log', '-1', '--name-only', '--format=%s');
+  larp(vps, 'capture', '--no-sync', '--said', 'love the press', '--shown', 'a button', 'Press effect');
+  assert.doesNotMatch(last(), /press-effect/);
+  rmSync(join(vps, '.larp', 'last-pull'), { force: true });
+  larp(vps, 'find', 'press');
+  assert.match(last(), /saved by an agent[\s\S]*press-effect/);
+
+  larp(vps, 'capture', '--no-sync', '--said', 'too heavy', '--shown', 'a button', 'Heavy button');
+  larp(home, 'books', 'remove', pc);
+  larp(home, 'books', 'add', vps);
+  execFileSync('node', [BIN, 'hook', 'prompt'], { cwd: home, env, input: '{"prompt":"what time is it"}' });
+  for (let i = 0; i < 100 && !/heavy-button/.test(last()); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.match(last(), /heavy-button/);
+  larp(pc, 'sync');
+});
+
 test('a clash between machines keeps both sides safe and says which file', () => {
   const file = readdirSync(join(vps, 'atoms', 'cases'))[0];
   const pcPath = join(pc, 'atoms', 'cases', file), vpsPath = join(vps, 'atoms', 'cases', file);

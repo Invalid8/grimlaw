@@ -49,20 +49,27 @@ export function sync(root, message = 'larp sync') {
   return { committed, pulled, pushed: true, remote: remoteOf(root) };
 }
 
+const changed = (root) => tryGit(root, ['status', '--porcelain', '--', ...TRACKED.filter((p) => existsSync(join(root, p)))]) || tryGit(root, ['log', '--oneline', '-1', '@{u}..HEAD']);
+const syncs = (book) => !!book?.config?.sync?.auto && isRepo(book.root) && !!remoteOf(book.root);
+
+// Some agents may write the book's files but not its git folder, so what they save waits here for the next larp that can push it.
+export const waiting = (book) => syncs(book) && !!changed(book.root);
+export const pushWaiting = (book) => sync(book.root, 'larp: saved by an agent');
+const locked = (e) => /read-only file system|operation not permitted|\.git\/[^\n]*permission denied/i.test(`${e.stderr || ''} ${e.message}`);
+
 function stale(root) {
   const p = join(root, '.larp', 'last-pull');
   return !existsSync(p) || Date.now() - statSync(p).mtimeMs > PULL_EVERY_MS;
 }
 
 export async function withSync(book, cmd, args, run, reindex) {
-  const auto = book?.config?.sync?.auto && isRepo(book.root) && remoteOf(book.root);
-  if (!auto) return run();
+  if (!syncs(book)) return run();
   if ((READS.has(cmd) || WRITES.has(cmd)) && stale(book.root)) {
-    try { if (pull(book.root)) await reindex(); } catch (e) { note(`could not pull: ${e.message}`); }
+    try { if (READS.has(cmd) && changed(book.root) ? pushWaiting(book).pulled : pull(book.root)) await reindex(); } catch (e) { if (!locked(e)) note(`could not pull: ${e.message}`); }
   }
   const result = await run();
   if (WRITES.has(cmd)) {
-    try { sync(book.root, `larp ${cmd}${args.length ? `: ${args.join(' ').slice(0, 72)}` : ''}`); } catch (e) { note(`saved locally, but sync failed: ${e.message}`); }
+    try { sync(book.root, `larp ${cmd}${args.length ? `: ${args.join(' ').slice(0, 72)}` : ''}`); } catch (e) { note(locked(e) ? 'saved in the book. This agent may not use git there, so larp pushes it the next time it runs outside it. Nothing to fix.' : `saved locally, but sync failed: ${e.message}`); }
   }
   return result;
 }
