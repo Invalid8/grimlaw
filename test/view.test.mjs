@@ -11,7 +11,7 @@ import { appSource } from '../src/view.mjs';
 
 const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
 const home = mkdtempSync(join(tmpdir(), 'larp-view-'));
-const env = { ...process.env, XDG_CONFIG_HOME: join(home, 'config') };
+const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', COPILOT_HOME: '', XDG_CONFIG_HOME: join(home, 'config') };
 const larp = (cwd, ...args) => execFileSync('node', [BIN, ...args], { cwd, env, encoding: 'utf8' });
 
 test('the book page is rebuilt only when the book changed', async () => {

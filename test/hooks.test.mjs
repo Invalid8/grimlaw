@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
 const home = mkdtempSync(join(tmpdir(), 'larp-hooks-'));
-const env = { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), CLAUDE_CONFIG_DIR: join(home, 'claude') };
+const env = { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: '', COPILOT_HOME: '', XDG_CONFIG_HOME: join(home, 'config'), CLAUDE_CONFIG_DIR: join(home, 'claude') };
 const larp = (args, input) => execFileSync('node', [BIN, ...args], { cwd: home, env, encoding: 'utf8', input });
 
 test('the prompt hook speaks only for reactions, and never fails', () => {

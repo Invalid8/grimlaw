@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
 const home = mkdtempSync(join(tmpdir(), 'larp-test-'));
-const env = { ...process.env, XDG_CONFIG_HOME: join(home, 'config') };
+const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', COPILOT_HOME: '', XDG_CONFIG_HOME: join(home, 'config') };
 const larp = (cwd, ...args) => execFileSync('node', [BIN, ...args], { cwd, env, encoding: 'utf8' });
 const fails = (cwd, ...args) => { try { larp(cwd, ...args); return null; } catch (e) { return e.stdout + e.stderr; } };
 

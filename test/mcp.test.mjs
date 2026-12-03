@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
 const home = mkdtempSync(join(tmpdir(), 'larp-mcp-'));
-const env = { ...process.env, XDG_CONFIG_HOME: join(home, 'config') };
+const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', COPILOT_HOME: '', XDG_CONFIG_HOME: join(home, 'config') };
 const book = join(home, 'b');
 
 function session(messages) {

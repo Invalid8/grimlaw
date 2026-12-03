@@ -83,10 +83,13 @@ const bookFor = (opts) => {
 };
 
 // A note written by an older larp goes stale as larp learns. Notes that are there get the current words; none is added.
-export function refresh(book) {
+// It keeps the book the note already names: a note is only ever pointed at a book by larp connect.
+export function refresh() {
   for (const agent of known()) {
-    const text = agent.rules && read(agent.rules), now = block(book);
-    if (text && BLOCK.test(text) && !text.includes(now)) write(agent.rules, text.replace(BLOCK, (old) => `${old.match(/^\n*/)[0]}${now}${old.match(/\n*$/)[0]}`));
+    const text = agent.rules && read(agent.rules), root = text && text.match(BLOCK)?.[0].match(/larp book at `([^`]+)`/)?.[1];
+    if (!root || !existsSync(join(root, 'larp.json'))) continue;
+    const now = block(openBook(root));
+    if (!text.includes(now)) write(agent.rules, text.replace(BLOCK, (old) => `${old.match(/^\n*/)[0]}${now}${old.match(/\n*$/)[0]}`));
   }
 }
 
