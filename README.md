@@ -66,6 +66,7 @@ Before it starts, an agent runs `larp brief "<the task>"` and gets:
 - **Laws for this task**: the closest rules, and the rules of the medium it names. A web app gets web rules, not phone ones.
 - **Hard rules, whatever you make**: your strongest rules that hold everywhere, so the important ones are never left out.
 - **What the book does not know**: when your book has little for this task, it says so, and tells the agent to ask you for a reference before it designs instead of guessing a style.
+- **Continue, or something new?** When the task names a product with a design you already approved, the agent asks which you want. For a new direction, the old design is left out, so it can't be copied.
 - **Questions to check** before it shows you anything, and **your closest moments** in your own words, including something you praised, so it sees what won and not only what was rejected.
 
 Before it shows you the work, it runs `larp look`: screenshots of every screen at phone and desktop sizes, in light and dark, taken with the Chrome or Edge already on your computer. Screens behind clicks get their own address, and test data fills them for the look only. An agent that can't see its work says so instead of handing it over.

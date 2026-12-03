@@ -44,7 +44,11 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const inPlace = (a) => (a.scope || '').startsWith('project:') ? t.includes(a.scope.slice(8).toLowerCase()) : !sure || !(a.scope in allMedia) || named.includes(a.scope);
   const places = new Set(atoms.flatMap((a) => ((a.scope || '').startsWith('project:') ? [a.scope.slice(8).toLowerCase()] : [])));
   const ownPlace = (a) => places.has((a.domain || '').toLowerCase()) && !t.includes(a.domain.toLowerCase());
-  const fits = (a) => a.kind !== 'law' || inPlace(a);
+  // A product the task names may already have an approved design. Only the owner knows whether this work continues it.
+  const product = atoms.filter((a) => a.kind === 'law' && a.status === 'approved' && (a.scope || '').startsWith('project:')).map((a) => a.scope.slice(8)).find((p) => mentions(task, [p]));
+  const fresh = !!product && mentions(task, ['new direction', 'from scratch', 'start over']);
+  const old = (a) => fresh && (a.scope === `project:${product}` || a.domain === product.toLowerCase() || (a.kind === 'case' && a.projects.includes(product)));
+  const fits = (a) => !old(a) && (a.kind !== 'law' || inPlace(a));
   const live = atoms.filter((a) => a.status !== 'retired' && !a.links.superseded_by.length && fits(a));
   const amendedBy = new Map();
   for (const a of atoms) for (const id of a.links.amends) (amendedBy.get(id) || amendedBy.set(id, []).get(id)).push(a.ref);
@@ -104,7 +108,9 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   };
   const out = [`# larp brief: ${task}`, '', `How ${owners} judge${owners.includes(' and ') ? '' : 's'} this kind of work. Follow the laws, check your work against the lenses before showing it, and read a case or source in full when it is close to your task. NEVER and ALWAYS are hard rules; DEFAULT holds unless you have a reason; SPEC applies only to the project named.`, ''];
   const add = (title, list, render) => { if (list.length) out.push(`## ${title}`, '', ...list.map(render), ''); };
-  if (thin) out.push('## What the book does not know', '', !settled.length ? `${owners}'s book is new and has no approved rules yet. Before you start, ask ${owners} for an example they like, or one of their own past works, and follow it. Do not fill the gap with your own default style. When they react to your work, save it: that is how the book grows.` : `${subject ? `${owners}'s book has little made for this task` : `This task does not say what it is about, so ${owners}'s book can only give general rules`}. The rules it has are about details: they cannot give the work its overall look. Before you design, ask ${owners} for a reference (an app or site they like, or one of their own past projects) and follow it. Do not fill the gap with your own default style.`, '');
+  if (fresh) out.push('## A new direction', '', `${owners} wants something new, so the approved design of ${product} is left out of this brief. Do not reuse its layout, art, type, colours or words: a new skin on the same skeleton is not new. Keep only the facts about it. Ask ${owners} for an example they like before you start.`, '');
+  else if (product) out.push('## Ask this first', '', `${owners} already has an approved design for ${product}. If you are making something new for it, not changing what is there, ask one question before you start: should it continue that design, or be a new direction? If it is new, run \`larp brief "a new direction: <the task>"\` and follow that instead.`, '');
+  if (thin && !fresh) out.push('## What the book does not know', '', !settled.length ? `${owners}'s book is new and has no approved rules yet. Before you start, ask ${owners} for an example they like, or one of their own past works, and follow it. Do not fill the gap with your own default style. When they react to your work, save it: that is how the book grows.` : `${subject ? `${owners}'s book has little made for this task` : `This task does not say what it is about, so ${owners}'s book can only give general rules`}. The rules it has are about details: they cannot give the work its overall look. Before you design, ask ${owners} for a reference (an app or site they like, or one of their own past projects) and follow it. Do not fill the gap with your own default style.`, '');
   add('Laws for this task', brief.law, (a) => full(a));
   add('Hard rules, whatever you make', brief.base, (a) => full(a, 260));
   add('Lenses (run these before you show anything)', brief.lens, (a) => full(a));

@@ -1,54 +1,91 @@
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 
 const SIZES = [['phone', 390, 844], ['desktop', 1440, 900]];
+const TALLEST = 6000, SETTLE = 2500;
 const PLACES = {
   linux: ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge', 'brave-browser'].flatMap((n) => [`/usr/bin/${n}`, `/snap/bin/${n}`]),
   darwin: ['Google Chrome', 'Chromium', 'Microsoft Edge', 'Brave Browser'].map((n) => `/Applications/${n}.app/Contents/MacOS/${n}`),
   win32: [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean).flatMap((d) => [join(d, 'Google', 'Chrome', 'Application', 'chrome.exe'), join(d, 'Microsoft', 'Edge', 'Application', 'msedge.exe')]),
 };
-const browser = () => [process.env.LARP_BROWSER, ...(PLACES[process.platform] || [])].find((p) => p && existsSync(p));
-
-// Screenshots of a page at phone and desktop sizes, light and dark, so an agent sees what it made before showing it.
 const BLOCKED = 'The browser could not run here, most likely because a sandbox blocks it. Ask to run larp look outside the sandbox.';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Each screen is a page and an address inside it (index.html#/group/trip). With storage, a page first fills the
-// browser's saved data with test data, for the look only, so screens behind clicks can be seen.
-export function look(targets, { out, storage } = {}) {
-  const list = [].concat(targets), folder = out || mkdtempSync(join(tmpdir(), 'larp-look-shots-')), made = [];
-  const data = storage && JSON.parse(readFileSync(resolve(storage), 'utf8'));
-  try {
-    mkdirSync(folder, { recursive: true });
-    return list.flatMap((target, i) => {
-      const name = list.length > 1 ? `${i + 1}-${(part(target)[1].replace(/^[?#\/]+/, '') || basename(part(target)[0])).replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'page'}-` : '';
-      return shoot(data ? filled(target, data, made) : address(target), folder, name);
-    });
-  } catch (e) { throw /EROFS|EACCES|EPERM/.test(e.code) ? new Error(BLOCKED) : e; } finally { for (const f of made) rmSync(f, { force: true }); }
+// The browser's own remote control, over a pipe.
+function control(bin, profile) {
+  const child = spawn(bin, ['--headless=new', '--remote-debugging-pipe', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--allow-file-access-from-files', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const waiting = new Map(), events = [];
+  let id = 0, rest = '';
+  const gone = () => { for (const w of waiting.values()) w.reject(new Error(BLOCKED)); waiting.clear(); };
+  const closed = new Promise((r) => { child.once('exit', r); child.once('error', r); }).then(gone);
+  child.stdio[3].on('error', gone);
+  child.stdio[4].setEncoding('utf8').on('data', (chunk) => {
+    const parts = (rest + chunk).split('\0');
+    rest = parts.pop();
+    for (const msg of parts.map((p) => JSON.parse(p))) {
+      const w = waiting.get(msg.id);
+      if (!w) { events.push(`${msg.sessionId}:${msg.method}`); continue; }
+      waiting.delete(msg.id);
+      msg.error ? w.reject(new Error(msg.error.message)) : w.resolve(msg.result);
+    }
+  });
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    if (child.exitCode !== null || child.signalCode) return reject(new Error(BLOCKED));
+    waiting.set(++id, { resolve, reject });
+    child.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
+  });
+  return { send, events, close: async () => { child.kill(); await Promise.race([closed, wait(3000)]); } };
 }
+
+// Screenshots of every screen at phone and desktop sizes, light and dark, so an agent sees what it made before showing it.
+// A screen is a page and an address inside it (index.html#/group/trip). Storage fills the browser's saved data with test
+// data for the look only.
+export async function look(targets, { out, storage } = {}) {
+  const bin = [process.env.LARP_BROWSER, ...(PLACES[process.platform] || [])].find((p) => p && existsSync(p));
+  if (!bin) throw new Error('No Chrome, Chromium or Edge found. Install one, or set LARP_BROWSER to its path.');
+  const list = [].concat(targets), data = storage && JSON.parse(readFileSync(resolve(storage), 'utf8')), shots = [];
+  let profile, browser;
+  try {
+    const folder = out || mkdtempSync(join(tmpdir(), 'larp-look-shots-'));
+    mkdirSync(folder, { recursive: true });
+    profile = mkdtempSync(join(tmpdir(), 'larp-look-'));
+    browser = control(bin, profile);
+    for (const [i, target] of list.entries()) {
+      const [page, inside] = part(target), label = (inside.replace(/^[?#/]+/, '') || basename(page)).replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'page';
+      for (const scheme of ['light', 'dark']) for (const [name, width, height] of SIZES) {
+        const path = join(folder, `${list.length > 1 ? `${i + 1}-${label}-` : ''}${name}-${scheme}.png`);
+        writeFileSync(path, await shoot(browser, address(target), { width, height, scheme, data }));
+        shots.push(path);
+      }
+    }
+    return shots;
+  } catch (e) { throw /EROFS|EACCES|EPERM/.test(e.code) ? new Error(BLOCKED) : e; } finally {
+    await browser?.close();
+    if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+}
+
 const part = (target) => { const at = target.search(/[?#]/); return at < 0 ? [target, ''] : [target.slice(0, at), target.slice(at)]; };
 const address = (target) => (/^[a-z]+:\/\//i.test(target) ? target : pathToFileURL(resolve(part(target)[0])).href + part(target)[1]);
-function filled(target, data, made) {
-  if (/^[a-z]+:\/\//i.test(target)) throw new Error('--storage needs the page as a file path, so the test data is saved where the page reads it.');
-  const [file, rest] = part(target), page = resolve(file), loader = join(dirname(page), `.larp-look-${process.pid}-${made.length}.html`);
-  const items = Object.entries(data).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]);
-  writeFileSync(loader, `<script>localStorage.clear();for(const [k,v] of ${JSON.stringify(items).replace(/</g, '\\u003c')})localStorage.setItem(k,v);location.replace(${JSON.stringify(basename(page) + rest)})</script>`);
-  made.push(loader);
-  return pathToFileURL(loader).href;
-}
-function shoot(url, out, prefix) {
-  const bin = browser();
-  if (!bin) throw new Error('No Chrome, Chromium or Edge found. Install one, or set LARP_BROWSER to its path.');
-  const shots = [];
-  for (const dark of [false, true]) for (const [name, w, h] of SIZES) {
-    const path = join(out, `${prefix}${name}-${dark ? 'dark' : 'light'}.png`), profile = mkdtempSync(join(tmpdir(), 'larp-look-'));
-    rmSync(path, { force: true });
-    spawnSync(bin, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--allow-file-access-from-files', `--user-data-dir=${profile}`, `--window-size=${w},${h}`, '--virtual-time-budget=4000', ...(dark ? ['--force-dark-mode', '--blink-settings=preferredColorScheme=0'] : ['--blink-settings=preferredColorScheme=1']), `--screenshot=${path}`, url], { encoding: 'utf8', timeout: 60_000 });
-    rmSync(profile, { recursive: true, force: true });
-    if (!existsSync(path)) throw new Error(BLOCKED);
-    shots.push(path);
-  }
-  return shots;
+
+async function shoot({ send, events }, url, { width, height, scheme, data }) {
+  const { browserContextId } = await send('Target.createBrowserContext');
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
+  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+  const tab = (method, params) => send(method, params, sessionId);
+  await tab('Page.enable');
+  await tab('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  await tab('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+  if (data) await tab('Page.addScriptToEvaluateOnNewDocument', { source: `for (const [k, v] of Object.entries(${JSON.stringify(data)})) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v))` });
+  const { errorText } = await tab('Page.navigate', { url });
+  if (errorText) throw new Error(`Could not open ${url} (${errorText}). Is it running?`);
+  for (let n = 0; n < 150 && !events.includes(`${sessionId}:Page.loadEventFired`); n++) await wait(100);
+  await wait(SETTLE);
+  const { cssContentSize } = await tab('Page.getLayoutMetrics');
+  const { data: image } = await tab('Page.captureScreenshot', { captureBeyondViewport: true, clip: { x: 0, y: 0, width, height: Math.min(TALLEST, Math.max(height, Math.ceil(cssContentSize.height))), scale: 1 } });
+  await send('Target.disposeBrowserContext', { browserContextId });
+  return Buffer.from(image, 'base64');
 }

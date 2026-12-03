@@ -32,7 +32,7 @@ if (cmd === 'mcp') {
 } else if (cmd === 'look') {
   const { look } = await import('../src/look.mjs');
   if (!args[0]) { console.error('usage: larp look <page[#screen]> … [--storage test-data.json] [--out folder]   (phone and desktop screenshots, light and dark, of every screen)'); process.exit(1); }
-  try { console.log(`${look(args, { out: opts.out && resolve(opts.out), storage: opts.storage }).join('\n')}\nOpen every one of these and look hard before you show the work.`); } catch (e) { console.error(`larp look: ${e.message}`); process.exit(1); }
+  try { console.log(`${(await look(args, { out: opts.out && resolve(opts.out), storage: opts.storage })).join('\n')}\nOpen every one of these and look hard before you show the work.`); } catch (e) { console.error(`larp look: ${e.message}`); process.exit(1); }
 } else if (cmd === 'open' || cmd === 'close') {
   const { openApp, closeApp } = await import('../src/serve.mjs');
   try { await (cmd === 'open' ? openApp : closeApp)(opts); } catch (e) { console.error(`larp ${cmd}: ${e.message}`); process.exit(1); }

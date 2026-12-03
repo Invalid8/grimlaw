@@ -70,6 +70,14 @@ test('a brief says when the book has nothing made for the task', () => {
   assert.equal(brief('where you are lives in the address of a web page').thin, false);
 });
 
+test('a brief asks whether work continues an approved design, and leaves it out of a new direction', () => {
+  assert.match(brief('a landing page for Orbit').text, /## Ask this first[\s\S]*approved design for Orbit/);
+  const next = brief('a new direction: a landing page for Orbit');
+  assert.match(next.text, /## A new direction/);
+  assert.ok(!next.law.includes('orbit') && !next.law.includes('story'));
+  assert.doesNotMatch(brief('a landing page').text, /Ask this first|A new direction/);
+});
+
 test('a law is never cut inside a word', () => {
   assert.equal(firstSentence('A rule that is short and whole. Then more.'), 'A rule that is short and whole.');
   const long = `${'A long rule that keeps going '.repeat(20)}until here.`, cut = firstSentence(long);
