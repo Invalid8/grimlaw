@@ -121,6 +121,29 @@ Or click the book's name at the top of the app: switch between your books, choos
 
 Your personal book outranks your team's, and your team's outranks packs. Briefs label anything that comes from a team book or pack. Writes always go to the book you're standing in (or `--book <path>`). A book added from git is read only.
 
+## Sharing your rules
+
+A pack is a clean copy of your general rules for other people. Tell your agent "share my motion rules", or:
+
+```sh
+larp pack ~/motion-school --name "Motion school" --domain motion          # prints exactly what others would read
+larp pack ~/motion-school --name "Motion school" --domain motion --write  # writes it to a folder; putting it online is up to you
+```
+
+Your cases, your words, your projects and your name stay behind. Rules tied to a project are kept back, and larp lists every name still in the text for you to check. Add names it can't know to `"private": ["…"]` in `larp.json`. Run the same command again later and the pack gets a new version with a `CHANGELOG.md`.
+
+Using one:
+
+```sh
+larp books add github:someone/motion-school
+larp books news                              # what a newer version adds, changes and drops
+larp books update                            # take it
+larp adopt "Motion school:motion.ease-out"   # copy a rule into your book as a draft
+larp mute "Motion school:motion.ease-out"    # stop following one rule (unmute brings it back)
+```
+
+The app does all of the second part by clicking. A pack is someone else's text that your agents will follow, so read it first: it opens in the app like any book.
+
 ## One book on every machine
 
 If your agents work on more than one machine (your laptop and a VPS, say), keep the book in a private git repo and let larp sync it:
@@ -166,6 +189,6 @@ larp brief --book examples/demo-book "onboarding transitions for a mobile app"
 
 ## Roadmap
 
-- Shareable packs
+- A list of public packs to pick from
 
 MIT licensed.

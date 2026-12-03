@@ -8,14 +8,14 @@ import { handle, run } from './mcp.mjs';
 import { commands, planAbsorb, planImport } from './commands.mjs';
 import { agentNames, connect } from './agents.mjs';
 import { findBookRoot, FORCES, loadAtoms, openBook, parseAtom, same, serialise, slugify, STATE_DIR, walk } from './book.mjs';
-import { addBook, bookTitle, browse as browseFiles, expand, homeRoot, orderBooks, readBook, removeBook, setRole, shelf, tilde, updateBooks } from './shelf.mjs';
+import { addBook, bookTitle, browse as browseFiles, expand, homeRoot, orderBooks, readBook, removeBook, setRole, shelf, skipRule, takeUpdate, fromGit, peekUpdate, tilde } from './shelf.mjs';
 import { bookData, renderView, withServer } from './view.mjs';
 import { withSync } from './sync.mjs';
 
 const OWNER_COMMANDS = new Set(['approve', 'retire', 'set', 'link', 'unlink', 'supersede']);
 const SRC = fileURLToPath(new URL('./', import.meta.url)), BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
 const VIEW_DIR = fileURLToPath(new URL('./view/', import.meta.url));
-const VIEW_SOURCES = [...['view', 'shelf', 'problems', 'brief', 'search', 'book-roles'].map((n) => fileURLToPath(new URL(`./${n}.mjs`, import.meta.url))), ...readdirSync(VIEW_DIR).map((n) => join(VIEW_DIR, n))];
+const VIEW_SOURCES = [...['view', 'shelf', 'pack', 'problems', 'brief', 'search', 'book-roles'].map((n) => fileURLToPath(new URL(`./${n}.mjs`, import.meta.url))), ...readdirSync(VIEW_DIR).map((n) => join(VIEW_DIR, n))];
 
 function bookStamp(root) {
   const files = [...walk(join(root, 'atoms')), join(root, 'larp.json'), join(root, 'nerves.json'), join(root, 'views', 'book.html'), ...VIEW_SOURCES];
@@ -100,18 +100,21 @@ export function createBookServer(opts) {
     return {
       here: books.find((b) => b.root === here)?.id,
       books: books.map((b) => ({ id: b.id, title: titles.get(b), role: b.role, read: b.read, source: b.source, path: tilde(b.root), href: link(b), home: same(b.root, root), laws: laws(b), cases: contents(b).atoms.filter((a) => a.kind === 'case' && a.status !== 'retired').length })),
-      also: books.filter((b) => b.read && b.root !== here).map((b) => ({ name: b.name, title: titles.get(b), role: b.role, href: link(b), config: b.config, nerves: b.nerves, atoms: contents(b).atoms })),
+      also: books.filter((b) => b.read && b.root !== here).map((b) => ({ name: b.name, title: titles.get(b), role: b.role, href: link(b), config: b.config, nerves: b.nerves, atoms: contents(b).atoms.filter((a) => !b.muted.includes(a.id)) })),
+      muted: books.find((b) => b.root === here)?.muted || [],
     };
   }
   const rootOf = (id) => { const b = shelf(root).find((x) => x.id === id); if (!b) throw new Error('that book is not on your list any more'); return b.root; };
   const ownedByOther = (from) => { const path = expand(from); return !shelf().some((b) => same(b.root, path)) && existsSync(join(path, 'larp.json')) && openBook(path).config.owner !== (root && openBook(root).config.owner); };
   const SHELF = {
     create,
+    adopt: ({ id, rule }) => { const mine = shelf(root).find((b) => (root ? same(b.root, root) : b.role === 'personal')); return writing(mine, 'adopt', [rule], () => commands.adopt([`${id}:${rule}`], { book: mine.root })); },
     add: ({ from, as }) => addBook(from, as || (ownedByOther(from) ? 'team' : undefined)),
     read: ({ id, on }) => readBook(rootOf(id), on),
     role: ({ id, as }) => setRole(rootOf(id), as),
     order: ({ ids }) => orderBooks(ids.map(rootOf)),
-    update: ({ id }) => updateBooks(rootOf(id)),
+    update: ({ id, to }) => { const [b] = fromGit(rootOf(id)); takeUpdate(b, to); },
+    skip: ({ id, rule, off }) => skipRule(rootOf(id), rule, off),
     remove: ({ id }) => removeBook(rootOf(id)),
   };
 
@@ -181,9 +184,10 @@ export function createBookServer(opts) {
           return sendJson(res, 200, { ok: true });
         } catch (e) { return sendJson(res, 400, { error: e.code === 'ENOENT' ? `There is nothing at ${tilde(e.path || '')}.` : e.message }); }
       }
-      if (path === '/api/books' || path === '/api/browse') {
+      if (['/api/books', '/api/browse', '/api/news'].includes(path)) {
         if (!keeper) return sendJson(res, 403, { error: 'Only the owner can do this, in the app on their own computer.' });
         try {
+          if (path === '/api/news') { const [b] = fromGit(rootOf(url.searchParams.get('id'))); if (!b) throw new Error('That book did not come from git.'); const { to, same: upToDate, added, changed, gone } = peekUpdate(b); return sendJson(res, 200, { to, same: upToDate, added, changed, gone }); }
           if (path === '/api/browse') return sendJson(res, 200, browseFiles(url.searchParams.get('for'), url.searchParams.get('path') || ''));
           if (req.method === 'POST') {
             const job = await body();

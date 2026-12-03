@@ -221,6 +221,13 @@
         <div class="phone-nav phone-only"><button @click="back()"><svg class="i" width="20" height="20" viewBox="0 0 24 24" x-icon="'chevron-left'"></svg><span x-text="listTitle"></span></button></div>
 
         <div class="detail-in" x-effect="paint($el, detailHtml(current))"></div>
+        <template x-if="lent">
+          <div class="lent measure">
+            <p x-text="isMuted ? `Agents skip this rule. The rest of ${book.title} still counts.` : `A rule from ${book.title}. Your own rules outrank it.`"></p>
+            <div><button class="btn" @click="adopt(current)"><svg class="i" width="14" height="14" viewBox="0 0 24 24" x-icon="'copy'"></svg>Copy to my book</button><button class="btn" :aria-pressed="isMuted" @click="mute(current)"><svg class="i" width="14" height="14" viewBox="0 0 24 24" x-icon="isMuted ? 'eye' : 'eye-off'"></svg><span x-text="isMuted ? 'Follow it again' : 'Stop following it'"></span></button></div>
+            <p class="note" role="status" :class="{ err: noteErr }" x-show="note" x-text="note"></p>
+          </div>
+        </template>
       </article>
     </template>
   </main>
@@ -471,7 +478,7 @@
     <template x-if="moreBook">
       <div>
         <button class="m-act" @click="readToo(moreBook, !moreBook.read)"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="moreBook.read ? 'eye-off' : 'eye'"></svg><span x-text="moreBook.read ? 'Stop agents reading it' : 'Let agents read it'"></span></button>
-        <button class="m-act" x-show="moreBook.source" @click="updatePack(moreBook)"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'refresh-cw'"></svg><span>Get the newest version</span></button>
+        <button class="m-act" x-show="moreBook.source" @click="newsOf(moreBook)"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'refresh-cw'"></svg><span>Check for newer rules</span></button>
         <button class="m-act" x-show="moreBook.role !== 'personal'" @click="books({ do: 'role', id: moreBook.id, as: moreBook.role === 'team' ? 'pack' : 'team' })"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="roleIcon(moreBook.role === 'team' ? 'pack' : 'team')"></svg><span x-text="moreBook.role === 'team' ? 'Rank it as a pack' : 'Rank it as a team book'"></span></button>
         <hr>
         <button class="m-act" @click="dropBook(moreBook)"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'x'"></svg><span class="txt"><span>Take it off this list</span><small>Its files stay where they are</small></span></button>
@@ -489,6 +496,17 @@
         <p class="note err" x-show="note" x-text="note"></p>
         <div class="sh-actions"><button class="btn primary" :disabled="nb.busy || !nb.owner.trim()" x-text="nb.busy ? 'Making it…' : 'Make the book'"></button></div>
       </form>
+    </template>
+  </dialog>
+
+  <dialog class="sheet news" x-ref="news" aria-labelledby="up-title" @close="up.open = false" @click.self="$el.close()">
+    <template x-if="up.open">
+      <div class="up">
+        <div class="sh-head"><h2 id="up-title" x-text="`Newer rules in ${up.b.title}`"></h2><button class="g-x" @click="$refs.news.close()" aria-label="Close (Esc)"><svg class="i" width="14" height="14" viewBox="0 0 24 24" x-icon="'x'"></svg></button></div>
+        <div class="up-list" x-html="newsHtml"></div>
+        <p class="note err" x-show="note" x-text="note"></p>
+        <div class="sh-actions"><button class="btn" @click="$refs.news.close()">Not now</button><button class="btn primary" autofocus :disabled="up.busy" @click="takeNews()">Take the update</button></div>
+      </div>
     </template>
   </dialog>
 

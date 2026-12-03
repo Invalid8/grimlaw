@@ -445,7 +445,17 @@ svg.i{flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:
 .sh-teach .txt{flex:1 1 0;display:flex;flex-direction:column;gap:3px}
 .sh-teach .t{font-weight:600}
 .sh-teach .s{font-size:13px;line-height:1.4;color:var(--muted)}
-.sh-actions{display:flex;justify-content:flex-end}
+.sh-actions{display:flex;justify-content:flex-end;gap:10px}
+.news{width:min(620px,calc(100vw - 24px))}
+.up{display:flex;flex-direction:column;gap:18px;max-height:calc(100vh - 48px);padding:22px}
+.up-list{display:flex;flex-direction:column;gap:22px;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.up-row{padding:12px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.45;color:var(--body)}
+.up-row b{font-weight:600;color:var(--ink)}
+.up-row p{margin:4px 0 0;color:var(--muted)}
+.up-row s{color:var(--faint)}
+.lent{display:flex;flex-direction:column;gap:14px;padding-top:20px;border-top:1px solid var(--line)}
+.lent p{margin:0;text-wrap:balance;font-size:14px;color:var(--muted)}
+.lent>div{display:flex;flex-wrap:wrap;gap:10px}
 .edit-pickers.four{grid-template-columns:repeat(4,1fr);gap:20px}
 .field.line{height:42px;padding:0 14px;border-radius:9px;font-size:14px;font-weight:500;background:var(--panel) no-repeat right 14px center/14px var(--chevron)}
 .field.line::-webkit-calendar-picker-indicator{opacity:0}

@@ -119,6 +119,8 @@ document.addEventListener('alpine:init', () => {
     bk: { from: '', adding: false, more: '', drag: '' },
     first: !!SERVER.first,
     agents: (SERVER.agents || []).join(', ').replace(/, ([^,]*)$/, ' and $1'),
+    up: { open: false, b: null, news: null, busy: false },
+    muted: SERVER.muted || [],
     nb: { open: false, then: '', owner: '', folder: '', teach: true, busy: false },
     st: { path: '', plan: null, html: '' },
     pk: { open: false, for: 'book', q: '', rows: [], i: 0 },
@@ -158,6 +160,8 @@ document.addEventListener('alpine:init', () => {
       if (location.hash !== this.url) history.replaceState({ larp: true }, '', this.url);
       addEventListener('popstate', () => { this.route(); this.restoreScroll(history.state?.scroll); });
       this.$watch('nb.open', (open) => { const d = this.$refs.newbook; if (open && !d.open) d.showModal(); else if (!open && d.open) d.close(); });
+      this.$watch('up.open', (open) => { const d = this.$refs.news; if (open && !d.open) d.showModal(); else if (!open && d.open) d.close(); });
+      this.$watch('sel', () => { this.note = ''; });
       let idle;
       addEventListener('scroll', () => { clearTimeout(idle); idle = setTimeout(() => history.replaceState({ ...history.state, larp: true, scroll: this.scrolls() }, ''), 150); }, { capture: true, passive: true });
       this.restoreScroll(history.state?.scroll);
@@ -357,7 +361,7 @@ document.addEventListener('alpine:init', () => {
       const tags = [
         { t: a.force, cls: a.force === 'never' ? 'never' : a.force === 'spec' ? 'spec' : 'ink' },
         { t: scopeLabel(a.scope), cls: '' },
-        a.basis ? { t: BASIS[a.basis] || a.basis, cls: '' } : null,
+        a.basis ? { t: this.book.role && this.book.role !== 'personal' ? (BASIS[a.basis] || a.basis).replace('your ', 'their ') : BASIS[a.basis] || a.basis, cls: '' } : null,
         a.since ? { t: 'since ' + date(a.since), cls: 'faint' } : null,
         a.status !== 'approved' ? { t: a.status, cls: 'faint' } : null,
       ].filter(Boolean);
@@ -493,7 +497,7 @@ document.addEventListener('alpine:init', () => {
     route() {
       const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
       const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
-      this.search.open = this.pk.open = this.nb.open = false;
+      this.search.open = this.pk.open = this.nb.open = this.up.open = false;
       this.note = '';
       if (this.first || (parts[0] === 'new' && this.local)) { this.mode = 'new'; return; }
       if (parts[0] === 'write' && this.canStart) { this.mode = 'edit'; this.edId = ''; this.ed = this.form(NEW_LAW); return; }
@@ -898,7 +902,30 @@ document.addEventListener('alpine:init', () => {
       if (await this.books({ do: 'add', from, as: 'pack' })) this.bk.from = '';
       this.bk.adding = false;
     },
-    async updatePack(b) { if (await this.books({ do: 'update', id: b.id })) this.flash(`${b.title} is up to date.`); },
+    async newsOf(b) {
+      this.flash(`Looking for a newer ${b.title}…`);
+      try {
+        const news = await this.ask('api/news?' + new URLSearchParams({ id: b.id }));
+        if (news.same) return this.flash(`${b.title} is up to date.`);
+        this.note = '';
+        this.up = { open: true, b, news: freeze(news), busy: false };
+      } catch (e) { this.flash(e.message, true); }
+    },
+    get newsHtml() {
+      const { added, changed, gone } = this.up.news, rule = (a) => `<p>${esc(firstSentence(a.body))}</p>`;
+      const part = (title, cls, list, row) => list.length ? `<section><div class="pl-head mono"><span class="dot ${cls}"></span><span>${title}</span><span>${list.length}</span></div>${list.map((a) => `<div class="up-row"><b>${esc(a.title)}</b>${row(a)}</div>`).join('')}</section>` : '';
+      return part('New', 'c-always', added, rule) + part('Changed', 'c-default', changed, (a) => (a.body === a.was.body ? `<p>${esc([a.was.title !== a.title ? `was “${a.was.title}”` : '', a.was.force !== a.force ? `${a.was.force} → ${a.force}` : ''].filter(Boolean).join(', ') || 'Where it applies')}</p>` : `<p><s>${esc(firstSentence(a.was.body))}</s></p>${rule(a)}`)) + part('Gone', 'c-never', gone, () => '');
+    },
+    async takeNews() {
+      const { b, news } = this.up;
+      this.up.busy = true;
+      if (await this.books({ do: 'update', id: b.id, to: news.to })) { if (b.id === this.here) location.reload(); this.up.open = false; this.flash(`${b.title} is up to date.`); }
+      this.up.busy = false;
+    },
+    get lent() { return this.local && this.book.role !== 'personal' && this.current?.kind === 'law' && this.shelf.some((b) => b.home || b.role === 'personal'); },
+    get isMuted() { return this.muted.includes(this.currentId); },
+    async adopt(a) { if (await this.books({ do: 'adopt', id: this.here, rule: a.id })) this.flash('It is in your book as a draft. Approve it in Review there.'); },
+    mute(a) { const off = !this.isMuted; this.muted = off ? [...this.muted, a.id] : this.muted.filter((x) => x !== a.id); this.books({ do: 'skip', id: this.here, rule: a.id, off }); },
     async dropBook(b) {
       if (!await this.books({ do: 'remove', id: b.id })) return;
       if (b.id === this.here) location.href = '/#/books';
@@ -1131,12 +1158,12 @@ document.addEventListener('alpine:init', () => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!this.first) this.search.open ? (this.search.open = false) : this.openSearch(); return; }
       if (e.key === 'Escape' && this.mode === 'edit' && !this.search.open) { if (!this.dirty) this.closeEdit(); return; }
-      if (e.key === 'Escape') { if (this.search.open || this.pk.open || document.querySelector(':popover-open')) return; else if (this.mode === 'books' || this.mode === 'check' || STARTS[this.mode] || this.mode === 'new') { if (!this.first) this.leave(); return; } else if (this.mode === 'brief') { e.target.blur(); return; } else if (this.phoneOpen && innerWidth <= 640) this.back(); else if (this.mode === 'review') this.leaveReview(); else if (this.mode === 'graph' && this.g.sel) this.pickNode(''); return; }
+      if (e.key === 'Escape') { if (this.search.open || this.pk.open || this.nb.open || this.up.open || document.querySelector(':popover-open')) return; else if (this.mode === 'books' || this.mode === 'check' || STARTS[this.mode] || this.mode === 'new') { if (!this.first) this.leave(); return; } else if (this.mode === 'brief') { e.target.blur(); return; } else if (this.phoneOpen && innerWidth <= 640) this.back(); else if (this.mode === 'review') this.leaveReview(); else if (this.mode === 'graph' && this.g.sel) this.pickNode(''); return; }
       if (this.mode === 'edit') {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.save(); }
         return;
       }
-      if (typing || this.search.open || this.pk.open || this.nb.open || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (typing || this.search.open || this.pk.open || this.nb.open || this.up.open || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === '/') { e.preventDefault(); this.openSearch(); return; }
       if (this.mode === 'books' || this.mode === 'check' || this.mode === 'new' || STARTS[this.mode]) return;
       if (this.local && this.home === this.mode && e.key === 'n') { e.preventDefault(); this.enter('new'); return; }

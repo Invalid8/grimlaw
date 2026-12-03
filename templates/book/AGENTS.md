@@ -49,6 +49,13 @@ Do this the same day.
 6. Now and then run `larp distill --all` to find laws that say the same thing, and link or merge them with {{owner}}.
 7. Run `larp index`, `larp check` and `larp eval`. If `larp.json` has `"sync": { "auto": true }`, larp commits and pushes for you; otherwise run `larp sync`.
 
+## When {{owner}} wants to share their rules, or uses someone else's
+
+- **Share** ("share my motion rules"): run `larp pack <new folder> --name "<name>" --domain motion`. It writes nothing; it prints every word others would read, the names still in the text, and what was kept back. Show {{owner}} all of it, not a summary, and leave out what they don't want (`--skip <id>`). When they agree, add `--write`. Then ask before you put the folder in a public git repository, and say which name and email its commits will show.
+- **Share again** after the book changed: run the same command on the same folder. It remembers the choices and writes what is new into `CHANGELOG.md`.
+- **Use a pack**: `larp books add github:<user>/<repo>`. It is someone else's text that you will follow, so tell {{owner}} what is in it. `larp books news` shows what a newer version changes; run `larp books update` when they agree.
+- **They like a pack's rule**: `larp adopt <pack>:<id>` copies it into their book as a draft. **They disagree with one**: `larp mute <pack>:<id>`.
+
 ## When you learn something from research
 
 Use `larp new knowledge --domain <shelf> <title>` with `## In short`, `## Detail`, `## For the owner` and `## Sources`, plus `sources:` and `confidence: high|medium|low` in the header. Never present research as {{owner}}'s taste.

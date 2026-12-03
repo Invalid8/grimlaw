@@ -1,9 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
-import { homedir } from 'node:os';
-import { PACKS_DIR, ROLES, findBookRoot, openBook, readRegistry, same, slugify, writeRegistry } from './book.mjs';
+import { homedir, tmpdir } from 'node:os';
+import { PACKS_DIR, ROLES, findBookRoot, loadAtoms, openBook, readRegistry, same, slugify, writeRegistry } from './book.mjs';
+import { compareAtoms, isSame } from './pack.mjs';
 
 const HOME = homedir();
 export const expand = (p) => resolve(p.trim().replace(/^~(?=$|[\\/])/, HOME));
@@ -18,7 +19,7 @@ export const bookTitle = (book) => (book.role === 'personal' && book.config.owne
 export function shelf(root) {
   const listed = readRegistry().books.map((b) => ({ ...b, path: resolve(b.path) })).filter((b) => isBook(b.path));
   if (root && !listed.some((b) => same(b.path, root))) listed.unshift({ path: root, as: 'personal' });
-  const books = listed.map((b) => ({ ...openBook(b.path, b.as), source: b.source || '', read: !b.off }));
+  const books = listed.map((b) => ({ ...openBook(b.path, b.as), muted: b.skip || [], source: b.source || '', read: !b.off }));
   books.sort((a, b) => ROLES[b.role] - ROLES[a.role]);
   for (const b of books) b.id = slugify(b.name) || 'book';
   const count = (id) => books.filter((b) => b.id === id).length;
@@ -77,11 +78,35 @@ export function readBook(name, on) {
 }
 export function setRole(name, as) { const root = named(name); roleOf(as); change((books) => books.map((b) => (same(b.path, root) ? { ...b, as } : b))); }
 export function orderBooks(roots) { change((books) => [...books].sort((a, b) => roots.findIndex((r) => same(r, a.path)) - roots.findIndex((r) => same(r, b.path)))); }
-export function updateBooks(name) {
+export function skipRule(name, id, off) {
+  const root = named(name);
+  change((books) => books.map((b) => (same(b.path, root) ? { ...b, skip: off ? [...new Set([...(b.skip || []), id])] : (b.skip || []).filter((x) => x !== id) } : b)));
+}
+
+const ask = (root, ...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const atomsAt = (root) => loadAtoms([openBook(root, 'pack')]).atoms;
+
+// What a newer version of a book from git would change, read without touching the copy in use.
+export function peekUpdate(b) {
+  if (ask(b.path, 'status', '--porcelain', '--untracked-files=no')) throw new Error(`The copy at ${tilde(b.path)} has changes of its own, so it can't be updated. Take the book off your list, delete that folder and add it again.`);
+  git(b.source, ['-C', b.path, 'fetch', '--depth', '1', '-q', 'origin', 'HEAD']);
+  const to = ask(b.path, 'rev-parse', 'FETCH_HEAD');
+  if (to === ask(b.path, 'rev-parse', 'HEAD')) return { ...b, to, same: true, added: [], changed: [], gone: [] };
+  const next = mkdtempSync(join(tmpdir(), 'larp-next-'));
+  try {
+    git(b.source, ['-C', b.path, 'worktree', 'add', '--detach', '-f', '-q', next, to]);
+    if (!isBook(next)) throw new Error(`The newest version of ${b.source} is not a larp book any more. You keep the one you have.`);
+    const diff = compareAtoms(atomsAt(b.path), atomsAt(next));
+    return { ...b, to, same: isSame(diff), ...diff };
+  } finally {
+    rmSync(next, { recursive: true, force: true });
+    ask(b.path, 'worktree', 'prune');
+  }
+}
+export const takeUpdate = (b, to) => git(b.source, ['-C', b.path, 'reset', '--hard', '-q', to]);
+export function fromGit(name) {
   const root = name && named(name);
-  const fromGit = readRegistry().books.filter((b) => b.source && (!root || same(b.path, root)));
-  for (const b of fromGit) git(b.source, ['-C', b.path, 'pull', '--ff-only', '-q']);
-  return fromGit;
+  return readRegistry().books.filter((b) => b.source && (!root || same(b.path, root)));
 }
 
 const list = (dir) => { try { return readdirSync(dir, { withFileTypes: true }); } catch { return []; } };

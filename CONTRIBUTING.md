@@ -21,6 +21,7 @@ node bin/larp.mjs brief --book examples/demo-book "onboarding transitions for a 
 | `src/commands.mjs` | Every command |
 | `src/import.mjs` | Turns a markdown rules file into laws and cases |
 | `src/brief.mjs` | What an agent reads for a task; the app runs the same file |
+| `src/pack.mjs` | Makes a clean copy of a book to share, and compares two versions of one |
 | `src/problems.mjs` | What `larp check` and the app's Check page look for |
 | `src/agents.mjs` | Teaches each agent on the machine about the book, and prints the agent guide |
 | `src/mcp.mjs` | The MCP server |

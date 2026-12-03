@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 const TRACKED = ['atoms', 'nerves.json', 'evals', 'larp.json', 'AGENTS.md', 'README.md', '.gitignore', '.gitattributes'];
 const READS = new Set(['brief', 'find', 'show', 'review', 'view', 'stats', 'check', 'eval']);
-const WRITES = new Set(['capture', 'new', 'approve', 'retire', 'set', 'link', 'unlink', 'supersede', 'index', 'import', 'absorb', 'distill']);
+const WRITES = new Set(['capture', 'adopt', 'new', 'approve', 'retire', 'set', 'link', 'unlink', 'supersede', 'index', 'import', 'absorb', 'distill']);
 const PULL_EVERY_MS = 60_000;
 
 const git = (root, args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();

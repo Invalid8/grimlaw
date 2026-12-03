@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { parseAtom, parseHeader, KINDS, LINK_TYPES, FORCES, BASES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
 import { composeBrief, badge, firstSentence } from './brief.mjs';
 import { importRules, readText, rulesIn } from './import.mjs';
-import { addBook, expand, readBook, removeBook, updateBooks } from './shelf.mjs';
+import { addBook, expand, fromGit, homeRoot, peekUpdate, readBook, removeBook, shelf, skipRule, takeUpdate } from './shelf.mjs';
+import { openPack, planPack, writePack } from './pack.mjs';
 import { problemsIn, scopeFits } from './problems.mjs';
 import { renderView } from './view.mjs';
 import { sync as syncBook, isRepo, remoteOf } from './sync.mjs';
@@ -176,6 +177,15 @@ export function planAbsorb(target, opts) {
     return { l, best, clash: best && opposite(l.force, best.o.force) };
   });
   return { home, byId, files, name, meta, domain, found: fresh, report, have: all - fresh.length };
+}
+
+function packRule(ref) {
+  const at = ref.indexOf(':'), book = shelf().find((b) => b.name === ref.slice(0, at) || b.id === ref.slice(0, at)), id = ref.slice(at + 1);
+  if (at < 0 || !book) throw new Error(`${ref} is not a rule from a book on your list. Use the id a brief gives, like pack:motion.ease-out`);
+  if (book.role === 'personal') throw new Error('That is your own rule. Retire it instead: larp retire <id>');
+  const law = loadAtoms([openBook(book.root)]).byId.get(id);
+  if (law?.kind !== 'law') throw new Error(`no law ${id} in ${book.name}`);
+  return { book, id, law };
 }
 
 export const commands = {
@@ -592,14 +602,64 @@ export const commands = {
     console.log(`New book "${cfg.name}" at ${dir}.\nNext: set "owner" in larp.json, add your first law with \`larp new law --domain <domain> <title>\`, and point your agents at ${agents}.`);
   },
 
+  pack(args, opts) {
+    const [folder] = args;
+    if (!folder) throw new Error('usage: larp pack <folder> [--name "Motion school"] [--domain motion,layout] [--law <id>,<id>] [--skip <id>,<id>] [--write]   (a clean copy of your general rules for other people)');
+    const { home, atoms } = homeOnly(opts), dir = expand(folder), list = (v) => (v || '').split(',').map((x) => x.trim()).filter(Boolean), old = openPack(dir)?.config.pack || {};
+    const pick = { domains: opts.domain ? list(opts.domain) : old.domains || [], ids: opts.law ? list(opts.law) : old.ids || [], skip: [...new Set([...(old.skip || []), ...list(opts.skip)])] };
+    for (const id of [...pick.ids, ...list(opts.skip)]) if (!atoms.some((a) => a.id === id)) throw new Error(`no atom ${id}`);
+    const plan = planPack({ home, atoms }, pick), laws = plan.atoms.filter((a) => a.kind === 'law');
+    if (!laws.length) throw new Error('No rule of yours can go in a pack like this. Approve some general rules first, or pick other domains.');
+    if (opts.write === undefined) {
+      console.log(`# ${opts.name || 'Pack'}: exactly what others would read\n\n${laws.length} rules and ${plan.atoms.length - laws.length} questions. No cases, no quotes, no project names. Nothing is written yet.\n`);
+      for (const a of plan.atoms) console.log(`## ${badge(a)}${a.title}\n\`${a.id}\`${a.trimmed ? ' · shortened to keep your own words and projects out' : ''}\n\n${a.body}\n`);
+      if (plan.names.length) console.log(`# Names still in the text: is each one fine to be public?\n\n${plan.names.map((n) => `- ${n.name}: ${n.ids.join(', ')}`).join('\n')}\n\nLeave a rule out with --skip <id>. To keep a name out of every pack, add it to "private": ["…"] in larp.json.\n`);
+      if (plan.kept.length) console.log(`# Kept back (${plan.kept.length})\n\n${plan.kept.map((k) => `- ${k.title}: ${k.why}`).join('\n')}\n`);
+      return console.log('Show the owner all of it. When they agree, run the same command with --write.');
+    }
+    mkdirSync(dir, { recursive: true });
+    const { version, news, same } = writePack(dir, { home, plan, pick, name: opts.name, nerves: readFileSync(join(TEMPLATES, 'book', 'nerves.json'), 'utf8'), date: today() });
+    if (same) return console.log(`${dir} already has exactly these rules (version ${version}).`);
+    console.log(`Wrote version ${version} to ${dir}: ${news.added.length} new, ${news.changed.length} changed, ${news.gone.length} gone. It is only a folder on this computer.\nTo share it, put the folder in its own public git repository. Anyone can then run: larp books add github:<user>/<repo>`);
+  },
+
+  adopt(args, opts) {
+    if (!args.length) throw new Error('usage: larp adopt <pack>:<id> …   (copy a rule from a team book or pack into yours, as a draft)');
+    const root = homeRoot(opts);
+    if (!root) throw new Error('No book of your own yet. Make one first with larp init.');
+    const { home, atoms, byId } = homeOnly({ book: root });
+    for (const ref of args) {
+      const { book, law: a } = packRule(ref);
+      if (atoms.some((x) => x.kind === 'law' && x.status !== 'retired' && x.title.toLowerCase() === a.title.toLowerCase())) throw new Error(`You already have a law called ${a.title}`);
+      let id = a.id;
+      for (let k = 2; byId.has(id); k++) id = `${a.id}-${k}`;
+      const dir = join(home.root, 'atoms', 'laws', a.domain);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, `${id.slice(a.domain.length + 1)}.md`), serialise({ id, kind: 'law', title: a.title, domain: a.domain, status: 'draft', since: today(), keywords: [`from:${slugify(book.name)}`], projects: [], force: a.force, scope: scopeOk(a.scope, home) ? a.scope : 'universal', basis: 'consensus', links: {}, body: a.body }));
+      console.log(`Copied into ${home.name} as a draft: ${id}. Change it to fit, then approve it.`);
+    }
+  },
+
+  mute(args, opts) { for (const ref of args) { const { book, id } = packRule(ref); skipRule(book.root, id, true); console.log(`Agents no longer follow ${ref}. larp unmute ${ref} brings it back.`); } },
+  unmute(args, opts) { for (const ref of args) { const { book, id } = packRule(ref); skipRule(book.root, id, false); console.log(`Agents follow ${ref} again.`); } },
+
   books(args, opts) {
     const [sub, name] = args;
     if (sub === 'add') { const b = addBook(name || '.', opts.as); return console.log(`added ${b.source || b.root} as ${b.as}${b.source ? ` (${b.root})` : ''}`); }
     if (sub === 'remove') { removeBook(name); return console.log('removed from your list; its files are untouched'); }
     if (sub === 'on' || sub === 'off') { readBook(name, sub === 'on'); return console.log(sub === 'on' ? 'agents read it again' : 'agents no longer read it'); }
-    if (sub === 'update') {
-      const done = updateBooks(name);
-      return console.log(done.length ? done.map((b) => `updated ${b.source}`).join('\n') : 'No books came from git. Add one with `larp books add github:user/repo`.');
+    if (sub === 'update' || sub === 'news') {
+      const books = fromGit(name);
+      if (!books.length) return console.log('No books came from git. Add one with `larp books add github:user/repo`.');
+      for (const b of books) {
+        const news = peekUpdate(b);
+        if (sub === 'update') takeUpdate(b, news.to);
+        console.log(news.same ? `${b.source} is up to date` : `${sub === 'update' ? 'updated' : 'newer rules in'} ${b.source}`);
+        for (const a of news.added) console.log(`  new      ${badge(a)}${a.title}`);
+        for (const a of news.changed) console.log(`  changed  ${badge(a)}${a.title}\n           was: ${firstSentence(a.was.body)}\n           now: ${firstSentence(a.body)}`);
+        for (const a of news.gone) console.log(`  gone     ${badge(a)}${a.title}`);
+      }
+      return sub === 'news' ? console.log('\nNothing changed yet. larp books update takes the newer rules.') : undefined;
     }
     const { books } = readRegistry();
     if (!books.length) return console.log(`No books registered (${registryPath()}). Add one with \`larp books add <path> --as personal|team|pack\`.`);
@@ -647,7 +707,10 @@ Sync and serve
 Agents without a shell
   larp mcp --book <path>      MCP server over stdio (read, capture, draft; approving stays with the owner)
 Books
+  larp pack <folder> [--name N] [--domain d,d] [--write]   a clean copy of your general rules to share: no cases, quotes or project names
+  larp adopt <pack:id>        copy a rule from a pack into your book as a draft
+  larp mute <pack:id>         stop agents following one rule of a pack (larp unmute brings it back)
   larp init [dir] [--owner Name] [--as personal|team|pack]
-  larp books [add <path|github:user/repo|git url> --as personal|team|pack | remove <book> | on <book> | off <book> | update]
+  larp books [add <path|github:user/repo|git url> --as personal|team|pack | remove <book> | on <book> | off <book> | news | update]
 
 Options: --book <path> reads only that book.`;

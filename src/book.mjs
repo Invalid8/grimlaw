@@ -38,11 +38,11 @@ export function findBookRoot(from = process.cwd()) {
   }
 }
 
-export function openBook(root, role = 'personal') {
+export function openBook(root, role = 'personal', skip = []) {
   const config = JSON.parse(readFileSync(join(root, 'larp.json'), 'utf8'));
   const nervesPath = join(root, 'nerves.json');
   const nerves = existsSync(nervesPath) ? JSON.parse(readFileSync(nervesPath, 'utf8')) : {};
-  return { root, role, config, nerves, name: config.name || basename(root) };
+  return { root, role, skip, config, nerves, name: config.name || basename(root) };
 }
 
 // The books a command reads: --book wins; otherwise the book you are standing in plus every registered book
@@ -54,7 +54,7 @@ export function resolveBooks({ book, stack } = {}) {
   const reg = readRegistry().books.filter((b) => existsSync(join(b.path, 'larp.json')));
   const list = [];
   if (here) list.push(openBook(here, reg.find((b) => same(b.path, here))?.as || 'personal'));
-  for (const b of reg) if (!b.off && !list.some((x) => same(x.root, b.path))) list.push(openBook(resolve(b.path), b.as));
+  for (const b of reg) if (!b.off && !list.some((x) => same(x.root, b.path))) list.push(openBook(resolve(b.path), b.as, b.skip));
   list.sort((a, b) => (a.root === here ? -1 : b.root === here ? 1 : ROLES[b.role] - ROLES[a.role]));
   return list;
 }
@@ -164,7 +164,7 @@ export function serialise(a) {
 
 export function loadAtoms(books) {
   const atoms = [];
-  for (const book of books) for (const p of walk(join(book.root, 'atoms'))) atoms.push({ ...parseAtom(p), book });
+  for (const book of books) for (const p of walk(join(book.root, 'atoms'))) { const a = parseAtom(p); if (!book.skip?.includes(a.id)) atoms.push({ ...a, book }); }
   const multi = books.length > 1;
   for (const a of atoms) a.ref = multi ? `${a.book.name}:${a.id}` : a.id;
   const byId = new Map();
