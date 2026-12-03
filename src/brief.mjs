@@ -63,10 +63,14 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const byWeight = (list) => once([...list].sort((x, y) => weight(y) - weight(x) || x.title.localeCompare(y.title)));
   const settled = live.filter((a) => a.kind === 'law' && a.status === 'approved' && !ownPlace(a));
 
+  const lawIndex = buildIndex(live.filter((a) => a.kind === 'law')), strong = realMatch(lawIndex, terms, lawIndex.N, .5);
   const hits = subject ? ranked('law') : [], floor = (hits[0]?.s || 0) * .3;
   const close = once(hits.filter((r) => r.s >= floor).map((r) => r.a)).slice(0, 10);
   const ofMedium = lead.flatMap((m) => byWeight(settled.filter((a) => a.scope === m && (!subject || hard(a)))));
-  const law = once([...close, ...ofMedium]).slice(0, Math.max(close.length, subject ? 8 : 10));
+  // A book holds what its owner has reacted to. When little of it touches this task, say so, and lead with asking for a reference.
+  const strongHits = subject ? score(lawIndex, terms, byId).filter((r) => strong(r.s)).length : 0, thin = strongHits < 2;
+  const askFirst = thin ? byWeight(settled.filter((a) => a.scope === 'universal' && mentions(`${a.title} ${a.body}`, ['reference', 'references', 'the example']))).slice(0, 2) : [];
+  const law = once([...askFirst, ...close, ...ofMedium]).slice(0, Math.max(close.length, subject ? 8 : 10));
   const base = byWeight(settled.filter((a) => hard(a) && a.scope === 'universal' && !mediumOf(a) && !law.includes(a))).slice(0, Math.max(8, 14 - law.length));
   const draft = (a) => a.status === 'draft' ? ' (draft, not approved yet)' : '';
   const note = (a) => [a.links.exception_to.length ? ` Exception to ${a.links.exception_to.join(', ')}.` : '', amendedBy.get(a.id) ? ` Partly changed by ${amendedBy.get(a.id).join(', ')}; read those first.` : '', books.length > 1 && a.book.role !== 'personal' ? ` (from ${a.book.role} book ${a.book.name})` : '', draft(a)].join('');
@@ -91,6 +95,7 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   };
   const out = [`# larp brief: ${task}`, '', `How ${owners} judge${owners.includes(' and ') ? '' : 's'} this kind of work. Follow the laws, check your work against the lenses before showing it, and read a case or source in full when it is close to your task. NEVER and ALWAYS are hard rules; DEFAULT holds unless you have a reason; SPEC applies only to the project named.`, ''];
   const add = (title, list, render) => { if (list.length) out.push(`## ${title}`, '', ...list.map(render), ''); };
+  if (thin) out.push('## What the book does not know', '', `${subject ? `${owners}'s book has ${strongHits ? 'only one rule' : 'no rule'} made for this task` : `This task does not say what it is about, so ${owners}'s book can only give general rules`}. The rules it has are about details: they cannot give the work its overall look. Before you design, ask ${owners} for a reference (an app or site they like, or one of their own past projects) and follow it. Do not fill the gap with your own default style.`, '');
   add('Laws for this task', brief.law, (a) => full(a));
   add('Hard rules, whatever you make', brief.base, (a) => full(a, 260));
   add('Lenses (run these before you show anything)', brief.lens, (a) => full(a));
@@ -101,5 +106,5 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const cut = text.length > budget;
   if (cut) text = text.slice(0, budget).replace(/\n[^\n]*$/, '\n…');
   const picked = Object.fromEntries(Object.entries(brief).map(([kind, list]) => [kind, list.filter((a) => text.includes(`(${a.ref})`)).map((a) => a.ref)]));
-  return { text: `${text}\nFull text: \`larp show <id>\`.`, picked, length: text.length, budget, cut };
+  return { text: `${text}\nFull text: \`larp show <id>\`.`, picked, thin, length: text.length, budget, cut };
 }

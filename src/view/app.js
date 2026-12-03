@@ -769,7 +769,7 @@ document.addEventListener('alpine:init', () => {
       this.b.copied = true;
       setTimeout(() => { this.b.copied = false; }, 1600);
     },
-    get briefHtml() { return this.b.task ? this.memo('briefHtml:' + this.b.task, () => this.briefPage(this.brief.picked)) : ''; },
+    get briefHtml() { return this.b.task ? this.memo('briefHtml:' + this.b.task, () => (this.brief.thin ? `<p class="b-thin">${esc(this.brief.text.split('## What the book does not know\n\n')[1].split('\n')[0])}</p>` : '') + this.briefPage(this.brief.picked)) : ''; },
     briefPage(picked) {
       const of = (kind) => picked[kind].map((ref) => this.briefBook.byId.get(ref)), open = (a) => esc(a.book.href ? `${a.book.href}#/${SLUG[a.kind]}/${encodeURIComponent(a.id)}` : this.href(a.id)), mono = (t) => `<span class="mono">${esc(t)}</span>`;
       const block = (title, list, row) => list.length ? `<section class="b-block">${mono(title)}${list.map(row).join('')}</section>` : '';

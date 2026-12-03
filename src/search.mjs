@@ -67,10 +67,10 @@ export function buildIndex(atoms) {
 
 // Whether a score is a real match: it stands for at least a quarter of what was said, where 1 is every word found once.
 // A small book has few words to find, so less is asked of it.
-export function realMatch(index, terms, size = index.N) {
+export function realMatch(index, terms, size = index.N, share = .25) {
   let most = 0;
   for (const [t, { weight }] of terms) if (weight === 1) { const n = index.df.get(t) || 0; most += Math.log(1 + (index.N - n + .5) / (n + .5)); }
-  return (s) => s > 0 && s >= most * .25 * Math.min(1, size / 50);
+  return (s) => s > 0 && s >= most * share * Math.min(1, size / 50);
 }
 
 const KIND_WEIGHT = { law: 1, lens: .75, knowledge: .9, reference: .7, case: .55 };

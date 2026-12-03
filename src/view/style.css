@@ -541,6 +541,7 @@ svg.i{flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:
 .b-track{width:120px;height:4px;border-radius:2px;background:var(--raised);overflow:hidden}
 .b-track span{display:block;height:100%;border-radius:2px;background:var(--muted)}
 .b-meta .btn{height:36px;width:164px;justify-content:center;border-radius:8px}
+.b-thin{grid-column:1/-1;margin:0;padding:14px 16px;border-radius:10px;background:var(--raised);font-size:14px;line-height:1.5;color:var(--body);max-width:900px;text-wrap:pretty}
 .b-results{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:64px;align-items:start}
 .b-main,.b-side{display:flex;flex-direction:column;gap:28px}
 .b-block{display:flex;flex-direction:column}

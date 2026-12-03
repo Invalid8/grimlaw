@@ -40,23 +40,34 @@ const brief = (task) => {
   const atoms = tagAtoms([
     law('phone', 'mobile', 'An app never shows its name in an app screen'), law('film', 'video', 'A web app is shown moving in a promo'),
     law('url', 'web', 'Where you are lives in the address'), law('tool', 'dashboard', 'Staff lists open on what is live'),
-    law('slop', 'universal', 'Avoid the generic look', { force: 'never' }), law('map', 'universal', 'Dark land on a dark map', { force: 'default' }),
+    law('slop', 'universal', 'Avoid the generic look', { force: 'never' }), law('map', 'universal', 'Dark land on a dark map', { force: 'default' }), law('where', 'web', 'The address keeps where you are'), law('ref', 'universal', 'Look at the references first', { force: 'always' }),
     law('orbit', 'project:Orbit', 'Orbit web app is orange', { force: 'spec' }), law('story', 'universal', 'An Orbit story is short', { domain: 'orbit' }),
     { ...law('lens', undefined, 'Could this be a template?', { links: { derived_from: ['slop'] } }), kind: 'lens', keywords: ['always'] },
   ], C);
-  return composeBrief({ books: [shelf], atoms, byId: new Map(atoms.map((a) => [a.id, a])), C }, task).picked;
+  const r = composeBrief({ books: [shelf], atoms, byId: new Map(atoms.map((a) => [a.id, a])), C }, task);
+  return { ...r.picked, thin: r.thin, text: r.text };
 };
+
+const laws = (picked) => picked.law.filter((id) => id !== 'ref');
 
 test('a vague task gets the laws of what it is made for, and your hard rules', () => {
   const web = brief('building a web app');
-  assert.deepEqual(web.law, ['url']);
+  assert.equal(web.law[0], 'ref');
+  assert.deepEqual(laws(web), ['where', 'url']);
   assert.deepEqual(web.base, ['slop']);
-  assert.deepEqual(brief('make an app').law, ['phone']);
+  assert.deepEqual(laws(brief('make an app')), ['phone']);
   assert.ok(brief('a web app for phone and laptop').law.includes('url'));
-  assert.deepEqual(brief('design a landing page').law, ['url']);
-  assert.deepEqual(brief('a dashboard').law, ['tool', 'url']);
+  assert.deepEqual(laws(brief('design a landing page')), ['where', 'url']);
+  assert.deepEqual(laws(brief('a dashboard')), ['tool', 'where', 'url']);
   assert.ok(brief('the map on a web page').law.includes('map'));
   assert.ok(brief('an Orbit web app').law.includes('orbit'));
+});
+
+test('a brief says when the book has nothing made for the task', () => {
+  const vague = brief('building a web app');
+  assert.ok(vague.thin);
+  assert.match(vague.text, /## What the book does not know\n\n.*ask Ada for a reference/);
+  assert.equal(brief('where you are lives in the address of a web page').thin, false);
 });
 
 test('a law is never cut inside a word', () => {
