@@ -268,14 +268,19 @@ export async function openApp(opts) {
     if (!now) throw new Error('The app did not start. Run larp view to see why.');
   }
   if (!opts['no-open']) browse(`http://localhost:${now.port}/?owner=${ownerKey(root)}`);
-  console.log(`The book is open in the browser at http://localhost:${now.port}/ and keeps running in the background. larp close stops it.`);
+  console.log(`The ${root ? 'book' : 'app'} is ${opts['no-open'] ? 'running' : 'open in the browser'} at http://localhost:${now.port}/ and keeps running in the background. larp close stops it.`);
 }
 
+// An app started before there was a book keeps its state outside the book it made.
 export async function closeApp(opts) {
   const root = homeRoot(opts);
-  const now = existsSync(runningFile(root)) ? JSON.parse(readFileSync(runningFile(root), 'utf8')) : null;
-  if (!now || !await alive(now.port)) return console.log('The app is not running.');
-  process.kill(now.pid);
-  rmSync(runningFile(root), { force: true });
-  console.log('Stopped.');
+  let stopped = false;
+  for (const file of new Set([runningFile(root), ...(opts.book ? [] : [runningFile()])])) {
+    const now = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+    if (!now || !await alive(now.port)) continue;
+    process.kill(now.pid);
+    rmSync(file, { force: true });
+    stopped = true;
+  }
+  console.log(stopped ? 'Stopped.' : 'The app is not running.');
 }

@@ -73,3 +73,13 @@ test('an agent can open the app, which keeps running and is reused', async () =>
   assert.match(larp('close', '--book', book), /Stopped/);
   assert.match(larp('close', '--book', book), /not running/);
 });
+
+test('an app started before there was a book still closes once the book exists', () => {
+  const at = join(home, 'first'), here = { ...env, HOME: at, USERPROFILE: at, XDG_CONFIG_HOME: join(at, 'config'), XDG_DATA_HOME: join(at, 'data') };
+  mkdirSync(at);
+  const run = (...args) => execFileSync('node', [BIN, ...args], { cwd: at, env: here, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+  assert.match(run('open', '--no-open', '--port', String(8400 + Math.floor(Math.random() * 400))), /The app is running at/);
+  run('init', join(at, 'grimoire'), '--owner', 'Ada');
+  assert.match(run('close'), /Stopped/);
+  assert.match(run('close'), /not running/);
+});
