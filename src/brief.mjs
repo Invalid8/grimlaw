@@ -11,7 +11,7 @@ export function firstSentence(s, max = 320) {
   const cut = whole.slice(0, max), clause = Math.max(cut.lastIndexOf('; '), cut.lastIndexOf(': '), cut.lastIndexOf(', '));
   return `${cut.slice(0, clause > max * .5 ? clause : cut.lastIndexOf(' '))}…`;
 }
-const said = (c) => { const q = c.body.match(/^>\s*(\S.*)$/m)?.[1].replace(/^["“]|["”]$/g, '').trim() || ''; return q.length > 160 ? q.slice(0, q.lastIndexOf(' ', 160)) + '…' : q; };
+const said = (c) => { const q = [...c.body.matchAll(/^>[ \t]*(\S.*)$/gm)].map((m) => m[1].replace(/^["“]|["”]$/g, '').trim()).sort((x, y) => tokens(y).length - tokens(x).length)[0] || ''; return q.length > 160 ? q.slice(0, q.lastIndexOf(' ', 160)) + '…' : q; };
 
 const moment = (c) => [c.keywords.includes('reject') ? 'rejected' : c.keywords.includes('praise') ? 'praised' : '', (c.projects || [])[0]].filter(Boolean).join(', ');
 
@@ -72,11 +72,20 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const note = (a) => [a.links.exception_to.length ? ` Exception to ${a.links.exception_to.join(', ')}.` : '', amendedBy.get(a.id) ? ` Partly changed by ${amendedBy.get(a.id).join(', ')}; read those first.` : '', books.length > 1 && a.book.role !== 'personal' ? ` (from ${a.book.role} book ${a.book.name})` : '', draft(a)].join('');
   const owners = [...new Set(books.map((b) => b.config.owner).filter(Boolean))].join(' and ') || 'the owner';
   const full = (a, max) => `- ${badge(a)}**${a.title}** (${a.ref}): ${firstSentence(a.body, max)}${a.kind === 'law' ? note(a) : draft(a)}`;
+  // Agents learn as much from what won as from what was rejected: when no close moment is praise, add the best praised one for this medium.
+  const praised = (c) => c.keywords.includes('praise');
+  const withPraise = (list) => {
+    if (!sure || list.some(praised)) return list;
+    const scored = new Map(ranked('case').map((r) => [r.a, r.s]));
+    const win = live.filter((c) => c.kind === 'case' && praised(c) && lead.some((m) => mentions(`${c.title} ${c.body.split('## Verdict')[0]}`, [m, ...(allMedia[m] || [])])))
+      .sort((x, y) => (scored.get(y) || 0) - (scored.get(x) || 0) || (y.since || '').localeCompare(x.since || ''))[0];
+    return win ? [...list.slice(0, 3), win] : list;
+  };
   const brief = {
     law,
     base,
     lens: once([...pick('lens', 4), ...live.filter((a) => a.kind === 'lens' && a.keywords.includes('always'))]),
-    case: once(ranked('case').map((r) => ({ ...r, s: r.s * (r.a.links.example_of.some((id) => law.some((l) => l.id === id)) ? 1.5 : 1) })).sort((x, y) => y.s - x.s).map((r) => r.a)).slice(0, 4),
+    case: withPraise(once(ranked('case').map((r) => ({ ...r, s: r.s * (r.a.links.example_of.some((id) => law.some((l) => l.id === id)) ? 1.5 : 1) })).sort((x, y) => y.s - x.s).map((r) => r.a)).slice(0, 4)),
     knowledge: pick('knowledge', 4),
     reference: pick('reference', 3),
   };
