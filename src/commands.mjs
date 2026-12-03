@@ -245,6 +245,7 @@ export const commands = {
       body: `## Shown\n\n${opts.shown || ''}\n\n## Verdict\n\n> ${opts.said}\n\n## Change\n\n## Lesson\n` }));
     console.log(path);
     if (!saysWhy(opts.said)) console.log(`\nTheir words don't say what ${opts.verdict === 'reject' ? 'was wrong' : 'worked'}. Ask them one short question now ("${opts.verdict === 'reject' ? 'What bothers you most about it?' : 'What did you like most about it?'}"), then save the answer: larp capture --add case.${d}-${slug} --said "their answer"`);
+    if (!opts.law && !saysWhy(opts.said)) return;
     if (opts.law) return console.log('Linked. Run `larp index` to strengthen the law.');
     const laws = atoms.filter((a) => a.kind === 'law' && a.status !== 'retired' && !a.links.superseded_by.length);
     const index = buildIndex(laws), terms = queryTerms(`${title} ${opts.said} ${opts.shown || ''}`, C), real = realMatch(index, terms);
@@ -638,12 +639,12 @@ export const commands = {
       for (let k = 2; byId.has(id); k++) id = `${a.id}-${k}`;
       const dir = join(home.root, 'atoms', 'laws', a.domain);
       mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, `${id.slice(a.domain.length + 1)}.md`), serialise({ id, kind: 'law', title: a.title, domain: a.domain, status: 'draft', since: today(), keywords: [`from:${slugify(book.name)}`], projects: [], force: a.force, scope: scopeOk(a.scope, home) ? a.scope : 'universal', basis: 'consensus', links: {}, body: a.body }));
+      writeFileSync(join(dir, `${id.slice(a.domain.length + 1)}.md`), serialise({ id, kind: 'law', title: a.title, domain: a.domain, status: 'draft', since: today(), keywords: [`from:${slugify(book.name)}`], projects: [], force: a.force, scope: scopeOk(a.scope, home) ? a.scope : 'universal', basis: 'taste', links: {}, body: a.body }));
       console.log(`Copied into ${home.name} as a draft: ${id}. Change it to fit, then approve it.`);
     }
   },
 
-  mute(args, opts) { for (const ref of args) { const { book, id } = packRule(ref); skipRule(book.root, id, true); console.log(`Agents no longer follow ${ref}. larp unmute ${ref} brings it back.`); } },
+  mute(args, opts) { for (const ref of args) { const { book, id } = packRule(ref); skipRule(book.root, id, true); console.log(`Agents no longer follow ${ref}. larp unmute "${ref}" brings it back.`); } },
   unmute(args, opts) { for (const ref of args) { const { book, id } = packRule(ref); skipRule(book.root, id, false); console.log(`Agents follow ${ref} again.`); } },
 
   books(args, opts) {

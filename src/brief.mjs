@@ -15,6 +15,15 @@ const said = (c) => { const q = [...c.body.matchAll(/^>[ \t]*(\S.*)$/gm)].map((m
 
 const moment = (c) => [c.keywords.includes('reject') ? 'rejected' : c.keywords.includes('praise') ? 'praised' : '', (c.projects || [])[0]].filter(Boolean).join(', ');
 
+const same = (x, y) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() === y.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// What a law adds to its title: when the first sentence only repeats it, the ones after it.
+function gist(a, max) {
+  const first = firstSentence(a.body, max), text = a.body.replace(/\s+/g, ' ').trim();
+  return (same(first, a.title) && text.startsWith(first) && firstSentence(text.slice(first.length), max)) || first;
+}
+// Whether a book is about things people look at; a book on code or writing has other areas.
+const LOOKS = /^(visual|layout|motion|screens|brand|video|interaction)$/;
+
 // Words that say "make something" without saying what. They rank nothing.
 const FILLER = new Set(tokens('app application build building create creating design designing develop developing implement make making new product project ship something start thing write work tool simple nice good better great please want need help my me us some i live desktop about'));
 
@@ -68,14 +77,14 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const close = once(hits.filter((r) => r.s >= floor).map((r) => r.a)).slice(0, 10);
   const ofMedium = lead.flatMap((m) => byWeight(settled.filter((a) => a.scope === m && (!subject || hard(a)))));
   // A book holds what its owner has reacted to. When little of it touches this task, say so, and lead with asking for a reference.
-  const strongHits = subject ? score(lawIndex, terms, byId).filter((r) => strong(r.s)).length : 0, thin = strongHits < 2;
+  const strongHits = subject ? score(lawIndex, terms, byId).filter((r) => strong(r.s)).length : 0, thin = !settled.length || (strongHits < 2 && (books[0].config.domains || []).some((d) => LOOKS.test(d)));
   const askFirst = thin ? byWeight(settled.filter((a) => a.scope === 'universal' && mentions(`${a.title} ${a.body}`, ['reference', 'references', 'the example']))).slice(0, 2) : [];
   const law = once([...askFirst, ...close, ...ofMedium]).slice(0, Math.max(close.length, subject ? 8 : 10));
   const base = byWeight(settled.filter((a) => hard(a) && a.scope === 'universal' && !mediumOf(a) && !law.includes(a))).slice(0, Math.max(8, 14 - law.length));
   const draft = (a) => a.status === 'draft' ? ' (draft, not approved yet)' : '';
   const note = (a) => [a.links.exception_to.length ? ` Exception to ${a.links.exception_to.join(', ')}.` : '', amendedBy.get(a.id) ? ` Partly changed by ${amendedBy.get(a.id).join(', ')}; read those first.` : '', books.length > 1 && a.book.role !== 'personal' ? ` (from ${a.book.role} book ${a.book.name})` : '', draft(a)].join('');
   const owners = [...new Set(books.map((b) => b.config.owner).filter(Boolean))].join(' and ') || 'the owner';
-  const full = (a, max) => `- ${badge(a)}**${a.title}** (${a.ref}): ${firstSentence(a.body, max)}${a.kind === 'law' ? note(a) : draft(a)}`;
+  const full = (a, max) => `- ${badge(a)}**${a.title}** (${a.ref}): ${gist(a, max)}${a.kind === 'law' ? note(a) : draft(a)}`;
   // Agents learn as much from what won as from what was rejected: when no close moment is praise, add the best praised one for this medium.
   const praised = (c) => c.keywords.includes('praise');
   const withPraise = (list) => {
@@ -95,11 +104,11 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   };
   const out = [`# larp brief: ${task}`, '', `How ${owners} judge${owners.includes(' and ') ? '' : 's'} this kind of work. Follow the laws, check your work against the lenses before showing it, and read a case or source in full when it is close to your task. NEVER and ALWAYS are hard rules; DEFAULT holds unless you have a reason; SPEC applies only to the project named.`, ''];
   const add = (title, list, render) => { if (list.length) out.push(`## ${title}`, '', ...list.map(render), ''); };
-  if (thin) out.push('## What the book does not know', '', !settled.length ? `${owners}'s book is new and has no approved rules yet. Before you design, ask ${owners} for a reference (an app or site they like, or one of their own past projects) and follow it. Do not fill the gap with your own default style. When they react to your work, save it: that is how the book grows.` : `${subject ? `${owners}'s book has ${strongHits ? 'only one rule' : 'no rule'} made for this task` : `This task does not say what it is about, so ${owners}'s book can only give general rules`}. The rules it has are about details: they cannot give the work its overall look. Before you design, ask ${owners} for a reference (an app or site they like, or one of their own past projects) and follow it. Do not fill the gap with your own default style.`, '');
+  if (thin) out.push('## What the book does not know', '', !settled.length ? `${owners}'s book is new and has no approved rules yet. Before you start, ask ${owners} for an example they like, or one of their own past works, and follow it. Do not fill the gap with your own default style. When they react to your work, save it: that is how the book grows.` : `${subject ? `${owners}'s book has little made for this task` : `This task does not say what it is about, so ${owners}'s book can only give general rules`}. The rules it has are about details: they cannot give the work its overall look. Before you design, ask ${owners} for a reference (an app or site they like, or one of their own past projects) and follow it. Do not fill the gap with your own default style.`, '');
   add('Laws for this task', brief.law, (a) => full(a));
   add('Hard rules, whatever you make', brief.base, (a) => full(a, 260));
   add('Lenses (run these before you show anything)', brief.lens, (a) => full(a));
-  add('Closest cases (one moment each, about one screen; the laws above are the rules)', brief.case, (a) => `- ${a.title} (${a.ref})${said(a) ? `: ${moment(a) ? `${moment(a)}: ` : ''}“${said(a)}”` : ''}`);
+  add('Closest cases (one moment each; the laws above are the rules)', brief.case, (a) => `- ${a.title} (${a.ref})${said(a) ? `: ${moment(a) ? `${moment(a)}: ` : ''}“${said(a)}”` : ''}`);
   add('Research', brief.knowledge, (a) => full(a));
   add('References', brief.reference, (a) => `- ${a.title} (${a.ref})`);
   let text = out.join('\n');

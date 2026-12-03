@@ -203,7 +203,7 @@
         <div class="rows">
           <template x-if="!shown.length">
             <div class="list-empty">
-              <span x-text="pool.length ? 'Nothing here with these filters.' : `No ${listTitle.toLowerCase()} yet.`"></span>
+              <span x-text="pool.length ? 'Nothing here with these filters.' : `No ${listTitle.toLowerCase()} yet.${kind === 'law' && drafts.length ? ` ${drafts.length} waiting in Review.` : ''}`"></span>
               <button class="text-btn" x-show="pool.length" @click="clearFilters()">Clear filters</button>
             </div>
           </template>

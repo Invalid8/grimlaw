@@ -59,7 +59,7 @@ export function planPack({ home, atoms }, { domains = [], ids = [], skip = [] } 
     media: pub,
     names: namesIn(out),
     atoms: out.map(({ id, kind, title, domain, status, force, scope, basis, keywords, body, links, trimmed }) => ({
-      id, kind, title, domain, status, force, scope, basis: basis && 'consensus', projects: [], trimmed, body,
+      id, kind, title, domain, status, force, scope, basis, projects: [], trimmed, body,
       keywords: keywords.filter((k) => k === 'always' || k === 'example-values'),
       links: { derived_from: kind === 'lens' ? only(links.derived_from) : [], related: only(links.related), exception_to: only(links.exception_to), amends: only(links.amends) },
     })),

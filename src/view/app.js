@@ -976,7 +976,7 @@ document.addEventListener('alpine:init', () => {
       const row = (d) => `<div class="pl-row"><span>${esc(domainLabel(d.name).replace(/-/g, ' '))}</span><span class="mono">${plural(d.n, ['rule', 'rules'])}</span></div>`;
       return `<div class="stats">${stat(p.laws, 'rule becomes a draft law', 'rules become draft laws')}${stat(p.cases, 'moment becomes a case, in your words', 'moments become cases, in your words')}${stat(p.domains.length, 'domain, from your headings', 'domains, from your headings')}</div>`
         + `<div class="guess"><span class="mono">Strength, guessed from your wording</span><div class="g-mix">${p.forces.map((f) => `<i class="c-${f.name}" style="flex-grow:${f.n}"></i>`).join('')}</div><div class="g-keys">${p.forces.map((f) => `<span><span class="dot c-${f.name}"></span>${f.n} ${f.name}</span>`).join('')}</div></div>`
-        + `<p class="pl-note">Nothing is final yet. Every law comes in as a draft, and you set its real strength and scope in Review before agents follow it.${p.have ? ` ${plural(p.have, ['rule is', 'rules are'])} already in your book and will be left out.` : ''}</p>`
+        + `<p class="pl-note">Nothing is final yet. Every law comes in as a draft, and agents see it marked as not approved until you set its real strength and scope in Review.${p.have ? ` ${plural(p.have, ['rule is', 'rules are'])} already in your book and will be left out.` : ''}</p>`
         + this.few(p.domains.map(row), 6, 'domains');
     },
     absorbPage(p) {

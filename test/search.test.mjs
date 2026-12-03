@@ -33,7 +33,7 @@ test('the other words of one concept count once, so a page full of them does not
   assert.equal(got[0], 'answer');
 });
 
-const config = { owner: 'Ada', media: { mobile: ['phone', 'app'], web: ['page', 'landing', 'browser'], video: ['promo'], dashboard: ['admin'] }, mediaWithin: { dashboard: ['web'] } };
+const config = { owner: 'Ada', domains: ['layout'], media: { mobile: ['phone', 'app'], web: ['page', 'landing', 'browser'], video: ['promo'], dashboard: ['admin'] }, mediaWithin: { dashboard: ['web'] } };
 const shelf = { ...book, config };
 const law = (id, scope, title, more = {}) => ({ ...atom(id, title, `${title}, and here is why.`), book: shelf, status: 'approved', domain: 'layout', force: 'always', basis: 'taste', scope, ...more, links: { derived_from: [], example_of: [], related: [], superseded_by: [], amends: [], exception_to: [], ...more.links } });
 const brief = (task) => {
@@ -80,4 +80,12 @@ test('a law is never cut inside a word', () => {
 test('praise that does not say why is noticed', () => {
   for (const said of ['great work', 'Great!', 'this is ugly']) assert.equal(saysWhy(said), false, said);
   for (const said of ['love how the border moves around the title', 'feels too fady']) assert.equal(saysWhy(said), true, said);
+});
+
+test('a brief gives what a law adds to its title, and asks for a look only in a book about looks', () => {
+  const rule = { ...law('slide', 'universal', 'Transitions are short'), body: 'Transitions are short. No crossfades between steps; slide instead.' };
+  const text = (domains) => composeBrief({ books: [{ ...shelf, config: { ...config, domains } }], atoms: tagAtoms([{ ...rule, book: shelf }], C), byId: new Map([['slide', rule]]), C }, 'a database migration').text;
+  assert.match(text(['api', 'tests']), /Transitions are short\*\* \(slide\): No crossfades between steps; slide instead\./);
+  assert.doesNotMatch(text(['api', 'tests']), /What the book does not know/);
+  assert.match(text(['layout']), /What the book does not know/);
 });

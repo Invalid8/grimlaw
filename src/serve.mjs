@@ -169,7 +169,7 @@ export function createBookServer(opts) {
         catch (e) { return sendJson(res, 400, { error: e.message }); }
       }
       if (['/api/preview', '/api/start', '/api/law'].includes(path)) {
-        if (!keeper || !mine || book === blank) return sendJson(res, 403, { error: 'Only the owner can do this, in the app on their own computer.' });
+        if (!keeper || !mine || book === blank) return sendJson(res, 403, { error: 'Only the owner can do this. Open the app with larp open on your own computer.' });
         try {
           if (path === '/api/preview') {
             const ask = Object.fromEntries(url.searchParams);
@@ -185,7 +185,7 @@ export function createBookServer(opts) {
         } catch (e) { return sendJson(res, 400, { error: e.code === 'ENOENT' ? `There is nothing at ${tilde(e.path || '')}.` : e.message }); }
       }
       if (['/api/books', '/api/browse', '/api/news'].includes(path)) {
-        if (!keeper) return sendJson(res, 403, { error: 'Only the owner can do this, in the app on their own computer.' });
+        if (!keeper) return sendJson(res, 403, { error: 'Only the owner can do this. Open the app with larp open on your own computer.' });
         try {
           if (path === '/api/news') { const [b] = fromGit(rootOf(url.searchParams.get('id'))); if (!b) throw new Error('That book did not come from git.'); const { to, same: upToDate, added, changed, gone } = peekUpdate(b); return sendJson(res, 200, { to, same: upToDate, added, changed, gone }); }
           if (path === '/api/browse') return sendJson(res, 200, browseFiles(url.searchParams.get('for'), url.searchParams.get('path') || ''));

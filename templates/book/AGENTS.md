@@ -29,7 +29,7 @@ You only need a shell and Node 18 or later: `npx @larp/cli <command>`, or `larp 
 
 Use `larp find <words>` to look things up mid-task.
 
-Never hand over work you have not seen. Run `larp look <file or url>` for phone and desktop screenshots in light and dark, open every one, and check them against the lenses. Look at every screen, not only the first: give each its own address (`index.html#/group/trip`), pass them all, and add `--storage test.json` to fill the app with test data for the look only. If a sandbox blocks it, ask to run it outside. If you still cannot see it, say so and stop.
+When people will look at what you made (a page, an app, a design), never hand it over unseen. Run `larp look <file or url>` for phone and desktop screenshots in light and dark, open every one, and check them against the lenses. Look at every screen, not only the first: give each its own address (`index.html#/group/trip`), pass them all, and add `--storage test.json` to fill the app with test data for the look only. If a sandbox blocks it, ask to run it outside. If you still cannot see it, say so and stop.
 
 ## How strong is a law
 
