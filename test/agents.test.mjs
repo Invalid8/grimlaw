@@ -40,7 +40,7 @@ test('connect teaches every agent in its own place and disconnect leaves no trac
   assert.ok(!existsSync(join(home, '.config', 'opencode', 'AGENTS.md')));
   for (const f of [['.codex', 'AGENTS.md'], ['.gemini', 'GEMINI.md'], ['.copilot', 'copilot-instructions.md']]) {
     assert.equal(file(...f).match(/larp:start/g).length, 1, f.join('/'));
-    assert.ok(file(...f).includes(`larp brief --book "${book}"`));
+    assert.ok(file(...f).includes(`larp guide --book "${book}"`));
   }
   assert.ok(file('.codex', 'AGENTS.md').startsWith(rules));
   assert.match(json('.codex', 'hooks.json').hooks.UserPromptSubmit[0].hooks[0].command, /hook prompt$/);

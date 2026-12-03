@@ -41,15 +41,16 @@ export function openBook(root, role = 'personal') {
   return { root, role, config, nerves, name: config.name || basename(root) };
 }
 
-// The books a command reads: --book wins; otherwise the book you are standing in plus every registered book.
-// The first is the "home" book, where new atoms are written.
-export function resolveBooks({ book } = {}) {
-  if (book) return [openBook(resolve(book.replace(/^~/, homedir())))];
-  const here = findBookRoot();
+// The books a command reads: --book wins; otherwise the book you are standing in plus every registered book
+// you have not switched off. The first is the "home" book, where new atoms are written.
+export function resolveBooks({ book, stack } = {}) {
+  const only = book && resolve(book.replace(/^~/, homedir()));
+  if (only && !stack) return [openBook(only)];
+  const here = only || findBookRoot();
   const reg = readRegistry().books.filter((b) => existsSync(join(b.path, 'larp.json')));
   const list = [];
   if (here) list.push(openBook(here, reg.find((b) => resolve(b.path) === here)?.as || 'personal'));
-  for (const b of reg) if (!list.some((x) => x.root === resolve(b.path))) list.push(openBook(resolve(b.path), b.as));
+  for (const b of reg) if (!b.off && !list.some((x) => x.root === resolve(b.path))) list.push(openBook(resolve(b.path), b.as));
   list.sort((a, b) => (a.root === here ? -1 : b.root === here ? 1 : ROLES[b.role] - ROLES[a.role]));
   return list;
 }

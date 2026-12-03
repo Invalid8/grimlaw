@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { findBookRoot, openBook, resolveBooks } from './book.mjs';
 import { setHook } from './hooks.mjs';
+import { addBook, shelf } from './shelf.mjs';
 
 const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
 const at = (variable, ...path) => process.env[variable] || join(homedir(), ...path);
@@ -37,8 +38,8 @@ function block(book) {
 
 ${owner} keeps how they judge work in a larp book at \`${book.root}\`. You run larp for them: they talk in plain words and never need to know a command.
 
-- **First, before you plan, design, build, write or advise on anything in these areas**${covers ? `: ${covers}` : ' the book covers'}. Run \`larp brief --book "${book.root}" "<the task>"\` before you answer, even for a quick plan or a small change. Follow its laws, and check your work against its questions before showing it. An answer without it is your taste, not ${owner}'s.
-- **When they ask what they think about something**: run \`larp find --book "${book.root}" --kind law <words>\`, read the closest with \`larp show\`, and answer from those laws. A quote in a case is about one screen on one day, never the general answer.
+- **First, before you plan, design, build, write or advise on anything in these areas**${covers ? `: ${covers}` : ' the book covers'}. Run \`larp brief "<the task>"\` before you answer, even for a quick plan or a small change. Follow its laws, and check your work against its questions before showing it. An answer without it is your taste, not ${owner}'s.
+- **When they ask what they think about something**: run \`larp find --kind law <words>\`, read the closest with \`larp show\`, and answer from those laws. A quote in a case is about one screen on one day, never the general answer.
 - **When ${owner} praises or rejects your work**: save it the same day, in their exact words, with \`larp capture\`.
 - **When they ask for anything about the book** ("open my book", "what's waiting for me", "add a rule", "why do we do it this way"), and before your first \`larp capture\`: run \`larp guide --book "${book.root}"\`. It says what to run.
 
@@ -83,6 +84,7 @@ export const agentNames = () => known().map((a) => a.name);
 
 export function connect(opts = {}) {
   const book = bookFor(opts), agents = known();
+  if (!shelf().some((b) => b.root === book.root)) addBook(book.root, book.role);
   if (!agents.length) return console.log(`No agents found on this machine. Any agent that can run a command can still use the book: tell it to run \`larp guide --book "${book.root}"\`.`);
   for (const agent of agents) {
     const taught = teach(agent, book);

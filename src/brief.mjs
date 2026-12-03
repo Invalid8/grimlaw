@@ -16,11 +16,12 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const live = atoms.filter((a) => a.status !== 'retired' && !a.links.superseded_by.length && fits(a));
   const amendedBy = new Map();
   for (const a of atoms) for (const id of a.links.amends) (amendedBy.get(id) || amendedBy.set(id, []).get(id)).push(a.ref);
+  const once = (list) => list.filter((a, i) => list.findIndex((b) => b.title.toLowerCase() === a.title.toLowerCase()) === i);
   const terms = queryTerms(task, C);
   const pick = (kind, n) => {
     const res = score(buildIndex(live.filter((a) => a.kind === kind)), terms, byId);
     for (const r of res) if (r.a.scope && r.a.scope in allMedia && !named.includes(r.a.scope)) r.s *= .45;
-    return res.sort((x, y) => y.s - x.s).slice(0, n).map((r) => r.a);
+    return once(res.sort((x, y) => y.s - x.s).map((r) => r.a)).slice(0, n);
   };
   const draft = (a) => a.status === 'draft' ? ' (draft, not approved yet)' : '';
   const note = (a) => [a.links.exception_to.length ? ` Exception to ${a.links.exception_to.join(', ')}.` : '', amendedBy.get(a.id) ? ` Partly changed by ${amendedBy.get(a.id).join(', ')}; read those first.` : '', books.length > 1 && a.book.role !== 'personal' ? ` (from ${a.book.role} book ${a.book.name})` : '', draft(a)].join('');
@@ -28,7 +29,7 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const full = (a) => `- ${badge(a)}**${a.title}** (${a.ref}): ${firstSentence(a.body)}${a.kind === 'law' ? note(a) : draft(a)}`;
   const brief = {
     law: pick('law', 10),
-    lens: [...new Set([...pick('lens', 4), ...live.filter((a) => a.kind === 'lens' && a.keywords.includes('always'))])],
+    lens: once([...pick('lens', 4), ...live.filter((a) => a.kind === 'lens' && a.keywords.includes('always'))]),
     case: pick('case', 4),
     knowledge: pick('knowledge', 4),
     reference: pick('reference', 3),
@@ -43,6 +44,6 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   let text = out.join('\n');
   const cut = text.length > budget;
   if (cut) text = text.slice(0, budget).replace(/\n[^\n]*$/, '\n…');
-  const picked = Object.fromEntries(Object.entries(brief).map(([kind, list]) => [kind, list.filter((a) => text.includes(`(${a.ref})`)).map((a) => a.id)]));
+  const picked = Object.fromEntries(Object.entries(brief).map(([kind, list]) => [kind, list.filter((a) => text.includes(`(${a.ref})`)).map((a) => a.ref)]));
   return { text: `${text}\nFull text: \`larp show <id>\`.`, picked, length: text.length, budget, cut };
 }

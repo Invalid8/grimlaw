@@ -117,7 +117,9 @@ larp books add ~/team-book --as team
 larp books add ~/packs/motion --as pack
 ```
 
-Your personal book outranks your team's, and your team's outranks packs. Briefs label anything that comes from a team book or pack. Writes always go to the book you're standing in (or `--book <path>`).
+Or click the book's name at the top of the app: switch between your books, choose which ones agents also read, open a folder, or add a book from git. `larp books off motion` does the same from a terminal.
+
+Your personal book outranks your team's, and your team's outranks packs. Briefs label anything that comes from a team book or pack. Writes always go to the book you're standing in (or `--book <path>`). A book added from git is read only.
 
 ## One book on every machine
 

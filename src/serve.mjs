@@ -6,13 +6,15 @@ import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { handle, run } from './mcp.mjs';
 import { commands } from './commands.mjs';
-import { findBookRoot, openBook, resolveBooks, walk } from './book.mjs';
+import { findBookRoot, loadAtoms, openBook, walk } from './book.mjs';
+import { addBook, bookTitle, browse as browseFiles, expand, homeRoot, orderBooks, readBook, removeBook, setRole, shelf, tilde, updateBooks } from './shelf.mjs';
+import { bookData, renderView, withServer } from './view.mjs';
 import { withSync } from './sync.mjs';
 
 const OWNER_COMMANDS = new Set(['approve', 'retire', 'set', 'link', 'unlink', 'supersede']);
 const SRC = fileURLToPath(new URL('./', import.meta.url)), BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
 const VIEW_DIR = fileURLToPath(new URL('./view/', import.meta.url));
-const VIEW_SOURCES = [...['view', 'brief', 'search', 'book-roles'].map((n) => fileURLToPath(new URL(`./${n}.mjs`, import.meta.url))), ...readdirSync(VIEW_DIR).map((n) => join(VIEW_DIR, n))];
+const VIEW_SOURCES = [...['view', 'shelf', 'brief', 'search', 'book-roles'].map((n) => fileURLToPath(new URL(`./${n}.mjs`, import.meta.url))), ...readdirSync(VIEW_DIR).map((n) => join(VIEW_DIR, n))];
 
 function bookStamp(root) {
   const files = [...walk(join(root, 'atoms')), join(root, 'larp.json'), join(root, 'nerves.json'), join(root, 'views', 'book.html'), ...VIEW_SOURCES];
@@ -33,14 +35,47 @@ export function createBookServer(opts) {
   const readJson = async (req) => { let raw = ''; for await (const chunk of req) raw += chunk; return JSON.parse(raw); };
   const quiet = async (fn) => { const log = console.log; console.log = () => {}; try { return await fn(); } finally { console.log = log; } };
 
-  let built = '';
-  async function freshPage() {
-    if (bookStamp(root) === built) return;
-    await quiet(() => commands.index([], { book: root }));
-    built = bookStamp(root);
+  const built = new Map(), read = new Map();
+  async function pageOf(book) {
+    if (book.source) return renderView(book, contents(book).raw);
+    if (bookStamp(book.root) !== built.get(book.root)) {
+      await quiet(() => commands.index([], { book: book.root }));
+      built.set(book.root, bookStamp(book.root));
+    }
+    return readFileSync(join(book.root, 'views', 'book.html'), 'utf8');
+  }
+  function contents(book) {
+    const stamp = bookStamp(book.root);
+    if (read.get(book.root)?.stamp !== stamp) {
+      const raw = loadAtoms([book]).atoms;
+      read.set(book.root, { stamp, raw, atoms: bookData(book, raw).atoms });
+    }
+    return read.get(book.root);
   }
 
-  async function act(steps) {
+  const link = (b) => (b.root === root ? '/' : `/b/${b.id}/`);
+  function library(here) {
+    const books = shelf(root), titles = new Map();
+    for (const b of books) titles.set(b, [...titles.values()].includes(bookTitle(b)) ? b.name : bookTitle(b));
+    const laws = (b) => contents(b).atoms.filter((a) => a.kind === 'law' && a.status === 'approved' && !a.links.superseded_by.length).length;
+    return {
+      here: books.find((b) => b.root === here)?.id,
+      books: books.map((b) => ({ id: b.id, title: titles.get(b), role: b.role, read: b.read, source: b.source, path: tilde(b.root), href: link(b), home: b.root === root, laws: laws(b), cases: contents(b).atoms.filter((a) => a.kind === 'case' && a.status !== 'retired').length })),
+      also: books.filter((b) => b.read && b.root !== here).map((b) => ({ name: b.name, title: titles.get(b), role: b.role, href: link(b), config: b.config, nerves: b.nerves, atoms: contents(b).atoms })),
+    };
+  }
+  const rootOf = (id) => { const b = shelf(root).find((x) => x.id === id); if (!b) throw new Error('that book is not on your list any more'); return b.root; };
+  const ownedByOther = (from) => { const path = expand(from); return !shelf().some((b) => b.root === path) && existsSync(join(path, 'larp.json')) && openBook(path).config.owner !== openBook(root).config.owner; };
+  const SHELF = {
+    add: ({ from, as }) => addBook(from, as || (ownedByOther(from) ? 'team' : undefined)),
+    read: ({ id, on }) => readBook(rootOf(id), on),
+    role: ({ id, as }) => setRole(rootOf(id), as),
+    order: ({ ids }) => orderBooks(ids.map(rootOf)),
+    update: ({ id }) => updateBooks(rootOf(id)),
+    remove: ({ id }) => removeBook(rootOf(id)),
+  };
+
+  async function act(root, steps) {
     if (!Array.isArray(steps) || !steps.length || steps.some((s) => !OWNER_COMMANDS.has(s?.cmd) || !Array.isArray(s.args))) throw new Error('unknown action');
     const book = openBook(root);
     const done = [];
@@ -62,7 +97,7 @@ export function createBookServer(opts) {
       const cookies = handoff.map(([, name, secret]) => `${name}=${encodeURIComponent(secret)}; HttpOnly; SameSite=Strict; Path=/`);
       return send(res, 303, 'text/plain', '', { location: url.pathname, 'set-cookie': cookies });
     }
-    const owner = isOwner(req);
+    const owner = isOwner(req), keeper = owner && !!opts.local;
     if (!owner && !isAgent(req)) return sendJson(res, 401, { error: 'unauthorised' }, { 'www-authenticate': 'Bearer' });
     try {
       if (req.method === 'POST' && url.pathname === '/mcp') {
@@ -73,17 +108,37 @@ export function createBookServer(opts) {
         if (!replies.length) return send(res, 202, 'application/json', '');
         return sendJson(res, 200, batch ? replies : replies[0]);
       }
-      if (req.method === 'GET' && url.pathname === '/api/me') return sendJson(res, 200, { owner });
-      if (req.method === 'POST' && url.pathname === '/api/act') {
+      const [, id, path] = url.pathname.match(/^\/b\/([\w-]+)(\/.*)$/) || [null, '', url.pathname];
+      const book = id ? keeper && shelf(root).find((b) => b.id === id) : shelf(root).find((b) => b.root === root);
+      if (!book) return sendJson(res, 404, { error: 'not found' });
+      const here = book.root, mine = owner && !book.source;
+      const body = async () => {
+        if (!/^application\/json/.test(req.headers['content-type'] || '')) throw new Error('send JSON');
+        return readJson(req);
+      };
+      if (req.method === 'GET' && path === '/api/me') return sendJson(res, 200, { owner });
+      if (req.method === 'POST' && path === '/api/act') {
         if (!owner) return sendJson(res, 403, { error: 'Only the owner can decide. Open the link larp view printed.' });
-        if (!/^application\/json/.test(req.headers['content-type'] || '')) return sendJson(res, 415, { error: 'send JSON' });
-        try { return sendJson(res, 200, { ok: true, text: await act((await readJson(req)).steps) }); }
+        if (!mine) return sendJson(res, 403, { error: `This book comes from ${book.source}. Change it there.` });
+        try { return sendJson(res, 200, { ok: true, text: await act(here, (await body()).steps) }); }
         catch (e) { return sendJson(res, 400, { error: e.message }); }
       }
-      if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/book.html')) {
-        await freshPage();
-        const page = join(root, 'views', 'book.html');
-        return send(res, 200, 'text/html; charset=utf-8', existsSync(page) ? readFileSync(page) : 'No book page yet.', { 'cache-control': 'no-store' });
+      if (path === '/api/books' || path === '/api/browse') {
+        if (!keeper) return sendJson(res, 403, { error: 'Only the owner can do this, in the app on their own computer.' });
+        try {
+          if (path === '/api/browse') return sendJson(res, 200, browseFiles(url.searchParams.get('for'), url.searchParams.get('path') || ''));
+          if (req.method === 'POST') {
+            const job = await body();
+            if (!Object.hasOwn(SHELF, job.do)) throw new Error('unknown action');
+            const done = SHELF[job.do](job);
+            return sendJson(res, 200, { ...library(here), added: job.do === 'add' ? link(shelf(root).find((b) => b.root === done.root)) : undefined });
+          }
+          return sendJson(res, 200, library(here));
+        } catch (e) { return sendJson(res, 400, { error: e.message }); }
+      }
+      if (req.method === 'GET' && (path === '/' || path === '/book.html')) {
+        const html = withServer(await pageOf(book), { owner: mine, ...(keeper ? library(here) : {}) });
+        return send(res, 200, 'text/html; charset=utf-8', html, { 'cache-control': 'no-store' });
       }
       return sendJson(res, 404, { error: 'not found' });
     } catch (e) {
@@ -122,7 +177,7 @@ export function viewBook(opts) {
   const root = opts.book ? resolve(opts.book) : findBookRoot();
   if (!root) throw new Error('Run larp view inside a book, or pass --book <path>.');
   const ownerToken = ownerKey(root);
-  const server = createBookServer({ book: root, ownerToken });
+  const server = createBookServer({ book: root, ownerToken, local: true });
   const announce = () => {
     const { port } = server.address(), url = `http://localhost:${port}/?owner=${ownerToken}`;
     writeFileSync(runningFile(root), JSON.stringify({ port, pid: process.pid, code: codeStamp() }));
@@ -139,7 +194,7 @@ export function viewBook(opts) {
 }
 
 export async function openApp(opts) {
-  const root = opts.book ? resolve(opts.book) : findBookRoot() || resolveBooks().find((b) => b.role === 'personal')?.root;
+  const root = homeRoot(opts);
   if (!root) throw new Error('No book yet. Make one first with larp init <folder> --owner <name>.');
   const running = () => (existsSync(runningFile(root)) ? JSON.parse(readFileSync(runningFile(root), 'utf8')) : null);
   let now = running();
@@ -156,7 +211,7 @@ export async function openApp(opts) {
 }
 
 export async function closeApp(opts) {
-  const root = opts.book ? resolve(opts.book) : findBookRoot() || resolveBooks().find((b) => b.role === 'personal')?.root;
+  const root = homeRoot(opts);
   const now = root && existsSync(runningFile(root)) ? JSON.parse(readFileSync(runningFile(root), 'utf8')) : null;
   if (!now || !await alive(now.port)) return console.log('The app is not running.');
   process.kill(now.pid);

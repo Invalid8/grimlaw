@@ -1,11 +1,11 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, readdirSync, statSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { execFileSync } from 'node:child_process';
 import { basename, join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseAtom, parseHeader, PACKS_DIR, KINDS, LINK_TYPES, FORCES, BASES, ROLES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, writeRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
+import { parseAtom, parseHeader, KINDS, LINK_TYPES, FORCES, BASES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
 import { composeBrief, badge, firstSentence } from './brief.mjs';
 import { importRules } from './import.mjs';
+import { addBook, readBook, removeBook, updateBooks } from './shelf.mjs';
 import { renderView } from './view.mjs';
 import { sync as syncBook, isRepo, remoteOf } from './sync.mjs';
 import { hostname } from 'node:os';
@@ -588,44 +588,17 @@ export const commands = {
   },
 
   books(args, opts) {
-    const [sub, path] = args;
-    const reg = readRegistry();
-    if (sub === 'add' && path && /^(github:|gitlab:|https?:\/\/|file:\/\/|git@|ssh:\/\/)/.test(path)) {
-      const url = path.replace(/^github:/, 'https://github.com/').replace(/^gitlab:/, 'https://gitlab.com/');
-      const name = url.replace(/\.git$/, '').split(/[/:]/).slice(-2).join('-');
-      const dest = join(PACKS_DIR, name);
-      mkdirSync(PACKS_DIR, { recursive: true });
-      if (existsSync(dest)) execFileSync('git', ['-C', dest, 'pull', '--ff-only', '-q'], { stdio: 'inherit' });
-      else execFileSync('git', ['clone', '--depth', '1', '-q', url, dest], { stdio: 'inherit' });
-      if (!existsSync(join(dest, 'larp.json'))) throw new Error(`${url} has no larp.json at its root, so it isn't a larp book`);
-      const as = opts.as || 'pack';
-      if (!(as in ROLES)) throw new Error(`--as must be ${Object.keys(ROLES).join('|')}`);
-      reg.books = reg.books.filter((b) => resolve(b.path) !== dest).concat({ path: dest, as, source: url });
-      writeRegistry(reg);
-      return console.log(`added ${url} as ${as} (${dest})`);
-    }
+    const [sub, name] = args;
+    if (sub === 'add') { const b = addBook(name || '.', opts.as); return console.log(`added ${b.source || b.root} as ${b.as}${b.source ? ` (${b.root})` : ''}`); }
+    if (sub === 'remove') { removeBook(name); return console.log('removed from your list; its files are untouched'); }
+    if (sub === 'on' || sub === 'off') { readBook(name, sub === 'on'); return console.log(sub === 'on' ? 'agents read it again' : 'agents no longer read it'); }
     if (sub === 'update') {
-      const git = reg.books.filter((b) => b.source);
-      if (!git.length) return console.log('No books came from git. Add one with `larp books add github:user/repo`.');
-      for (const b of git) { console.log(`updating ${b.source}`); execFileSync('git', ['-C', b.path, 'pull', '--ff-only', '-q'], { stdio: 'inherit' }); }
-      return;
+      const done = updateBooks(name);
+      return console.log(done.length ? done.map((b) => `updated ${b.source}`).join('\n') : 'No books came from git. Add one with `larp books add github:user/repo`.');
     }
-    if (sub === 'add') {
-      const root = resolve(path || '.');
-      if (!existsSync(join(root, 'larp.json'))) throw new Error(`${root} has no larp.json`);
-      const as = opts.as || 'personal';
-      if (!(as in ROLES)) throw new Error(`--as must be ${Object.keys(ROLES).join('|')}`);
-      reg.books = reg.books.filter((b) => resolve(b.path) !== root).concat({ path: root, as });
-      writeRegistry(reg);
-      return console.log(`added ${root} as ${as}`);
-    }
-    if (sub === 'remove') {
-      reg.books = reg.books.filter((b) => resolve(b.path) !== resolve(path || '.'));
-      writeRegistry(reg);
-      return console.log('removed');
-    }
-    if (!reg.books.length) return console.log(`No books registered (${registryPath()}). Add one with \`larp books add <path> --as personal|team|pack\`.`);
-    for (const b of reg.books) console.log(`${b.as.padEnd(9)} ${b.path}${b.source ? `  (from ${b.source})` : ''}`);
+    const { books } = readRegistry();
+    if (!books.length) return console.log(`No books registered (${registryPath()}). Add one with \`larp books add <path> --as personal|team|pack\`.`);
+    for (const b of books) console.log(`${b.as.padEnd(9)} ${b.path}${b.source ? `  (from ${b.source})` : ''}${b.off ? '  (off: agents do not read it)' : ''}`);
   },
 };
 
@@ -669,6 +642,6 @@ Agents without a shell
   larp mcp --book <path>      MCP server over stdio (read, capture, draft; approving stays with the owner)
 Books
   larp init [dir] [--owner Name] [--as personal|team|pack]
-  larp books [add <path|github:user/repo|git url> --as personal|team|pack | remove <path> | update]
+  larp books [add <path|github:user/repo|git url> --as personal|team|pack | remove <book> | on <book> | off <book> | update]
 
 Options: --book <path> reads only that book.`;

@@ -1,4 +1,5 @@
 const DATA = JSON.parse(document.getElementById('larp-data').textContent);
+const SERVER = JSON.parse(document.getElementById('larp-server').textContent) || {};
 const ICONS = DATA.icons;
 const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.values(o).forEach(freeze); Object.freeze(o); } return o; };
 
@@ -18,6 +19,7 @@ function load(list) {
   cache.clear();
 }
 load(DATA.atoms);
+let ALSO = freeze(SERVER.also || []);
 const FORCES = ['never', 'always', 'default', 'maybe', 'spec'];
 const KINDS = [['law', 'Laws'], ['case', 'Cases'], ['lens', 'Lenses'], ['knowledge', 'Knowledge'], ['reference', 'Refs']];
 const KIND_TITLE = { law: 'Laws', case: 'Cases', lens: 'Lenses', knowledge: 'Knowledge', reference: 'References' };
@@ -59,6 +61,7 @@ const tags = (list) => `<div class="tags">${list.map((t) => `<span class="tag mo
 const head = (eyebrow, title, size, extra = '') => `<div class="head g12"><span class="crumbs mono">${esc(eyebrow)}</span><h1 class="${size}">${esc(title)}</h1>${extra}</div>`;
 const host = (u) => { try { const x = new URL(u); return (x.host + x.pathname).replace(/\/$/, '').replace(/^www\./, ''); } catch { return u; } };
 
+const byRef = (atoms) => { const map = new Map(); for (const a of atoms) { map.set(a.ref, a); if (!map.has(a.id)) map.set(a.id, a); } return map; };
 function sections(body) {
   const parts = String(body || '').replace(/<!--[\s\S]*?-->/g, '').split(/^## +(.+)$/m);
   const out = { intro: parts[0].trim(), list: [] };
@@ -87,6 +90,9 @@ function md(src) {
   }).join('');
 }
 
+const PICKS = { book: { icon: 'book-marked', one: 'book', title: 'Open a book', hint: 'Type a folder, like ~/Projects/', none: 'No books found yet. Type the folder one is in.' } };
+const ROLE_ICON = { personal: 'book-marked', team: 'users-round', pack: 'package' };
+const ROLE_ORDER = Object.keys(ROLE_ICON);
 const LAYERS = ['laws', 'cases', 'links', 'lenses'];
 const PANES = { filters: [200, 380], list: [300, 760] };
 const MODES = [['library', 'library-big', 'Library', 'Read and filter your laws, cases and lenses', 'L'], ['graph', 'orbit', 'Graph', 'See how your laws connect across domains', 'G'], ['brief', 'scroll-text', 'Brief', 'Preview what an agent reads for a task', 'B']];
@@ -99,13 +105,19 @@ document.addEventListener('alpine:init', () => {
   });
 
   Alpine.data('larp', () => ({
-    book: DATA.book,
+    book: { ...DATA.book, ...(SERVER.books?.find((b) => b.id === SERVER.here) || {}), name: DATA.book.name },
+    shelf: SERVER.books || [],
+    here: SERVER.here || '',
+    local: !!SERVER.books,
+    bk: { from: '', adding: false, more: '', drag: '' },
+    pk: { open: false, for: 'book', q: '', rows: [], i: 0 },
     ver: 0,
     kinds: KINDS,
     forces: FORCES,
     mode: 'library',
     home: 'library',
     modes: MODES,
+    picks: PICKS,
     b: { draft: '', task: '', copied: false, recent: [] },
     reviewReady: false,
     g: { sel: '', hide: [], zoom: 100, tip: false, over: null, card: { x: 0, y: 0 } },
@@ -113,7 +125,7 @@ document.addEventListener('alpine:init', () => {
     sel: '',
     f: { law: { force: '', domain: '' }, case: { verdict: '', project: '' }, lens: { runs: '' }, knowledge: { domain: '', confidence: '' }, reference: { domain: '' } },
     search: { open: false, q: '', i: 0 },
-    owner: false,
+    owner: !!SERVER.owner,
     note: '', noteErr: false,
     busy: false,
     rv: { kind: '', id: '', decided: [] },
@@ -141,7 +153,7 @@ document.addEventListener('alpine:init', () => {
       whenIdle(() => { this.reviewReady = true; });
       Alpine.effect(() => { document.title = this.pageTitle; });
       this.$watch('search.open', (open) => { const d = this.$refs.palette; if (open && !d.open) d.showModal(); else if (!open && d.open) d.close(); });
-      if (location.protocol.startsWith('http')) fetch('api/me').then((r) => r.ok ? r.json() : {}).then((me) => { this.owner = !!me.owner; }).catch(() => {});
+      this.$watch('pk.open', (open) => { const d = this.$refs.picker; if (open && !d.open) d.showModal(); else if (!open && d.open) d.close(); });
     },
 
     get atoms() { void this.ver; return ATOMS; },
@@ -225,8 +237,8 @@ document.addEventListener('alpine:init', () => {
 
     casesOf(law) { void this.ver; return CASES.get(law.id) || []; },
     citedBy(id) { void this.ver; return CITED.get(id) || []; },
-    sec(a) { return this.memo('sec:' + a.id, () => sections(a.body)); },
-    quotes(c) { return this.memo('quotes:' + c.id, () => { const q = quotesIn(this.sec(c).get('verdict', 'said')); return q.length ? q : spokenIn(c.body).slice(0, 2); }); },
+    sec(a) { return this.memo('sec:' + (a.ref || a.id), () => sections(a.body)); },
+    quotes(c) { return this.memo('quotes:' + (c.ref || c.id), () => { const q = quotesIn(this.sec(c).get('verdict', 'said')); return q.length ? q : spokenIn(c.body).slice(0, 2); }); },
     screenOf(c) { const t = clip(this.sec(c).get('shown'), 140).replace(/\.$/, ''); return t ? t.replace(/:\s+(\w)/, (_, x) => '. ' + x.toUpperCase()) + (t.endsWith('…') ? '' : '.') : ''; },
     lawTaught(c) { return (c.links.example_of || []).map((id) => this.get(id)).filter(Boolean); },
 
@@ -411,6 +423,7 @@ document.addEventListener('alpine:init', () => {
     get url() {
       if (this.mode === 'edit') return `#/edit/${encodeURIComponent(this.edId)}`;
       if (this.mode === 'graph') return this.graphHref(this.g.sel);
+      if (this.mode === 'books') return '#/books';
       if (this.mode === 'brief') return '#/brief' + (this.b.task ? '?' + new URLSearchParams({ task: this.b.task }) : '');
       if (this.mode === 'review') return '#/review' + (this.rv.kind && this.rv.id ? `/${this.rv.kind}/${encodeURIComponent(this.rv.id)}` : '');
       const q = new URLSearchParams(Object.entries(this.f[this.kind]).filter(([, v]) => v)).toString();
@@ -419,17 +432,18 @@ document.addEventListener('alpine:init', () => {
     get pageTitle() {
       if (this.mode === 'edit') return `Edit ${this.get(this.edId)?.title || ''} · larp`;
       if (this.mode === 'review') { const it = this.rvItem; return `${it ? (it.a || it.f.mine).title + ' · ' : ''}Review · larp`; }
+      if (this.mode === 'books') return 'Books · larp';
       if (this.mode === 'brief') return `${this.b.task ? this.b.task + ' · ' : ''}Brief · ${this.book.title}`;
       if (this.mode === 'graph') return `${this.g.sel ? this.get(this.g.sel).title : 'Graph'} · ${this.book.title}`;
       return `${this.sel && this.current ? this.current.title : this.listTitle} · ${this.book.title}`;
     },
     scrolls() {
       const top = (sel) => onScreen(sel)?.scrollTop || 0;
-      return { list: top('.list'), body: top('main.body'), queue: top('.queue'), detail: top('.detail, .focus'), brief: top('.brief') };
+      return { list: top('.list'), body: top('main.body'), queue: top('.queue'), detail: top('.detail, .focus'), brief: top('.brief'), page: top('.page') };
     },
     restoreScroll(saved = {}) {
       this.$nextTick(() => requestAnimationFrame(() => {
-        for (const [key, sel] of [['list', '.list'], ['body', 'main.body'], ['queue', '.queue'], ['detail', '.detail, .focus'], ['brief', '.brief']]) {
+        for (const [key, sel] of [['list', '.list'], ['body', 'main.body'], ['queue', '.queue'], ['detail', '.detail, .focus'], ['brief', '.brief'], ['page', '.page']]) {
           const el = onScreen(sel);
           if (el) el.scrollTop = saved[key] || 0;
         }
@@ -474,6 +488,11 @@ document.addEventListener('alpine:init', () => {
         [this.rv.kind = '', this.rv.id = ''] = [parts[1], parts[2]];
         this.phoneOpen = !!this.rv.id;
         this.projectDraft = null;
+        return;
+      }
+      if (parts[0] === 'books' && this.local) {
+        this.mode = 'books';
+        this.phoneOpen = false;
         return;
       }
       if (parts[0] === 'brief') {
@@ -649,9 +668,9 @@ document.addEventListener('alpine:init', () => {
     setMode(m) { if (m === this.mode) return; this.mode = m; this.phoneOpen = false; this.cameFromHere = true; this.go(true); this.restoreScroll(); },
     get briefBook() {
       return this.memo('briefBook', () => {
-        const book = { role: 'personal', name: this.book.name, config: DATA.book, nerves: DATA.book.nerves }, C = concepts([book]);
-        const atoms = tagAtoms(this.atoms.map((a) => ({ ...a, strength: undefined, ref: a.id, book })), C);
-        return { books: [book], atoms, byId: new Map(atoms.map((a) => [a.id, a])), C };
+        const books = [{ role: this.book.role || 'personal', name: this.book.name, config: DATA.book, nerves: DATA.book.nerves, atoms: this.atoms }, ...ALSO], C = concepts(books);
+        const atoms = tagAtoms(books.flatMap((book) => book.atoms.map((a) => ({ ...a, strength: undefined, ref: books.length > 1 ? `${book.name}:${a.id}` : a.id, book }))), C);
+        return { books, atoms, byId: byRef(atoms), C };
       });
     },
     briefOf(task) { return this.memo('brief:' + task, () => composeBrief(this.briefBook, task)); },
@@ -677,16 +696,16 @@ document.addEventListener('alpine:init', () => {
     },
     get briefHtml() { return this.b.task ? this.memo('briefHtml:' + this.b.task, () => this.briefPage(this.brief.picked)) : ''; },
     briefPage(picked) {
-      const of = (kind) => picked[kind].map((id) => this.get(id)), mono = (t) => `<span class="mono">${esc(t)}</span>`;
+      const of = (kind) => picked[kind].map((ref) => this.briefBook.byId.get(ref)), open = (a) => esc(a.book.href ? `${a.book.href}#/${SLUG[a.kind]}/${encodeURIComponent(a.id)}` : this.href(a.id)), mono = (t) => `<span class="mono">${esc(t)}</span>`;
       const block = (title, list, row) => list.length ? `<section class="b-block">${mono(title)}${list.map(row).join('')}</section>` : '';
-      const row = (a, extra = '') => `<a class="b-row" href="${esc(this.href(a.id))}">${extra}<span>${esc(a.title)}</span></a>`;
+      const row = (a, extra = '') => `<a class="b-row" href="${open(a)}">${extra}<span>${esc(a.title)}</span></a>`;
       const laws = of('law').map((a, i) => {
-        const weight = [a.force, a.scope && a.scope !== 'universal' ? scopeLabel(a.scope) : '', a.basis === 'consensus' ? 'industry' : '', a.status === 'draft' ? 'draft' : ''].filter(Boolean).join(' · ');
-        return `<a class="b-row b-law" href="${esc(this.href(a.id))}"><span class="mono num">${String(i + 1).padStart(2, '0')}</span><span>${esc(a.title)}</span><span class="mono${a.force === 'never' ? ' c-never' : ''}">${esc(weight)}</span></a>`;
+        const weight = [a.force, a.scope && a.scope !== 'universal' ? scopeLabel(a.scope) : '', a.basis === 'consensus' ? 'industry' : '', a.status === 'draft' ? 'draft' : '', a.book.href ? a.book.title : ''].filter(Boolean).join(' · ');
+        return `<a class="b-row b-law" href="${open(a)}"><span class="mono num">${String(i + 1).padStart(2, '0')}</span><span>${esc(a.title)}</span><span class="mono${a.force === 'never' ? ' c-never' : ''}">${esc(weight)}</span></a>`;
       }).join('');
       return `<section class="b-block b-laws">${mono('Follow these laws')}${laws || '<p class="b-none"><span>Your book has no law for this yet. Agents still get the questions to check, and what you say about the work can become the first law.</span></p>'}</section><div class="b-side">`
         + block('Check before showing', of('lens'), (a) => row(a, '<span class="b-ring"></span>'))
-        + block('Closest moments', of('case'), (a) => { const q = this.quotes(a)[0]; return `<a class="b-moment" href="${esc(this.href(a.id))}">${q ? `<span><span class="q">${esc(clip(q, 160))}</span></span>` : `<span>${esc(a.title)}</span>`}${mono([(a.projects || [])[0] || a.title, date(a.since, false)].filter(Boolean).join(' · '))}</a>`; })
+        + block('Closest moments', of('case'), (a) => { const q = this.quotes(a)[0]; return `<a class="b-moment" href="${open(a)}">${q ? `<span><span class="q">${esc(clip(q, 160))}</span></span>` : `<span>${esc(a.title)}</span>`}${mono([(a.projects || [])[0] || a.title, date(a.since, false)].filter(Boolean).join(' · '))}</a>`; })
         + block('Research', of('knowledge'), (a) => row(a)) + block('References', of('reference'), (a) => row(a)) + '</div>';
     },
     get briefStats() {
@@ -769,6 +788,103 @@ document.addEventListener('alpine:init', () => {
     showTip() { this.g.tip = true; },
     firstTip() { if (this.mode === 'graph' && !this.g.sel && !localStorage.getItem('larp-graph-tip')) this.g.tip = true; },
     closeTip() { if (this.g.tip) localStorage.setItem('larp-graph-tip', 'seen'); this.g.tip = false; },
+
+    get writable() { return this.shelf.filter((b) => b.role !== 'pack'); },
+    get reading() { return this.shelf.filter((b) => b.id !== this.here && !(b.home && b.role === 'personal')); },
+    get ranks() { return ROLE_ORDER.flatMap((role) => { const books = this.shelf.filter((b) => b.role === role); return books.length || role === 'personal' ? books : [{ id: role, role, none: true }]; }); },
+    roleIcon: (role) => ROLE_ICON[role],
+    bookLine(b) { return b.role === 'pack' && b.source ? b.source.replace(/^https:\/\/(github|gitlab)\.com\//, '$1:').replace(/\.git$/, '') : b.path; },
+    readingLine(b) { return `${b.role} · ${b.role === 'pack' ? this.bookLine(b) : 'stacked below yours'}`; },
+    get moreBook() { return this.shelf.find((b) => b.id === this.bk.more); },
+    movable(b) { return !b.none && this.shelf.filter((x) => x.role === b.role).length > 1; },
+    enter(mode) { this.mode = mode; this.note = ''; this.phoneOpen = false; this.cameFromHere = true; this.go(true); this.restoreScroll(); },
+    leave() { if (this.cameFromHere && history.state?.larp) return history.back(); this.mode = this.home; this.go(false); },
+    async ask(path, job) {
+      const r = await fetch(path, job && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(job) }).catch(() => null);
+      if (!r) throw new Error('larp is not running. Open it again with larp open.');
+      const out = await r.json();
+      if (!r.ok) throw new Error(out.error || 'That did not work.');
+      return out;
+    },
+    async books(job) {
+      try {
+        const out = await this.ask('api/books', job);
+        this.shelf = out.books;
+        ALSO = freeze(out.also);
+        load(ATOMS);
+        this.ver++;
+        this.note = '';
+        return out;
+      } catch (e) { this.flash(e.message, true); return null; }
+    },
+    readToo(b, on) { b.read = on; this.books({ do: 'read', id: b.id, on }); },
+    async addPack() {
+      const from = this.bk.from.trim();
+      if (!from || this.bk.adding) return;
+      this.bk.adding = true;
+      if (await this.books({ do: 'add', from, as: 'pack' })) this.bk.from = '';
+      this.bk.adding = false;
+    },
+    async updatePack(b) { if (await this.books({ do: 'update', id: b.id })) this.flash(`${b.title} is up to date.`); },
+    async dropBook(b) {
+      if (!await this.books({ do: 'remove', id: b.id })) return;
+      if (b.id === this.here) location.href = '/#/books';
+      else this.flash(`${b.title} is off your list. Its files are still at ${b.path}.`);
+    },
+    placeBook(id, to) {
+      const list = this.shelf.filter((b) => b.role === this.shelf.find((x) => x.id === id).role), from = list.findIndex((b) => b.id === id);
+      if (to < 0 || to >= list.length || to === from) return false;
+      list.splice(to, 0, ...list.splice(from, 1));
+      this.shelf = ROLE_ORDER.flatMap((role) => role === list[0].role ? list : this.shelf.filter((b) => b.role === role));
+      return true;
+    },
+    saveOrder() { this.books({ do: 'order', ids: this.shelf.map((b) => b.id) }); },
+    nudgeBook(e, b) {
+      const by = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      const grip = e.currentTarget;
+      if (this.placeBook(b.id, this.shelf.filter((x) => x.role === b.role).indexOf(b) + by)) { this.saveOrder(); this.$nextTick(() => grip.focus()); }
+    },
+    dragBook(e, b) {
+      if (e.button) return;
+      const grip = e.currentTarget, before = this.shelf;
+      this.bk.drag = b.id;
+      const move = (m) => {
+        const rows = [...document.querySelectorAll(`.bk-row[data-role="${b.role}"]`)];
+        this.placeBook(b.id, rows.filter((row) => row.dataset.id !== b.id && m.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2).length);
+      };
+      grip.setPointerCapture(e.pointerId);
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('lostpointercapture', () => { grip.removeEventListener('pointermove', move); this.bk.drag = ''; if (this.shelf !== before) this.saveOrder(); }, { once: true });
+    },
+
+    openPicker(kind) { this.pk = { open: true, for: kind, q: '', rows: [], i: 0 }; this.note = ''; this.browse(); },
+    async browse() {
+      const { q } = this.pk, kind = this.pk.for;
+      try {
+        const out = await this.ask('api/browse?' + new URLSearchParams({ for: kind, path: q }));
+        if (q === this.pk.q && kind === this.pk.for) this.pk.rows = freeze([...out.found, ...out.entries.filter((x) => !out.found.some((f) => f.path === x.path))]);
+        this.pk.i = 0;
+      } catch (e) { this.flash(e.message, true); }
+    },
+    get pickHtml() {
+      const { q, rows } = this.pk, name = PICKS[this.pk.for];
+      return (q || !rows.length ? '' : `<div class="p-head mono">Found on this computer</div>`) + rows.map((x) => `<button class="result" data-id="${esc(x.path)}">${svg(x.pick ? name.icon : 'folder', 15)}<span class="txt"><span class="t">${esc(x.path.split(/[\\/]/).pop())}</span><span class="line path">${esc(x.path)}</span></span><span class="mono">${x.pick ? name.one : ''}</span><span class="pip"></span></button>`).join('');
+    },
+    get pickId() { return this.pk.rows[this.pk.i]?.path || ''; },
+    pickHover(e) { const b = e.target.closest('[data-id]'); if (b) this.pk.i = this.pk.rows.findIndex((x) => x.path === b.dataset.id); },
+    pickKey(e) {
+      const n = this.pk.rows.length;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) this.pk.i = (this.pk.i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; this.$nextTick(() => document.querySelector('.finder .on')?.scrollIntoView({ block: 'nearest' })); }
+      else if (e.key === 'Enter' || (e.key === 'Tab' && this.pk.rows[this.pk.i] && !this.pk.rows[this.pk.i].pick)) { e.preventDefault(); this.choose(this.pk.rows[this.pk.i]); }
+    },
+    async choose(x) {
+      if (!x) return;
+      if (!x.pick) { this.pk.q = x.path + (x.path.includes('\\') ? '\\' : '/'); this.browse(); this.$refs.path.focus(); return; }
+      const out = await this.books({ do: 'add', from: x.path });
+      if (out) location.href = out.added;
+    },
 
     flash(text, err = false) { this.note = text; this.noteErr = err; },
     async copy(text) {
@@ -874,13 +990,15 @@ document.addEventListener('alpine:init', () => {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); this.search.open ? (this.search.open = false) : this.openSearch(); return; }
       if (e.key === 'Escape' && this.mode === 'edit' && !this.search.open) { if (!this.dirty) this.closeEdit(); return; }
-      if (e.key === 'Escape') { if (this.search.open) return; else if (this.mode === 'brief') { e.target.blur(); return; } else if (this.phoneOpen && innerWidth <= 640) this.back(); else if (this.mode === 'review') this.leaveReview(); else if (this.mode === 'graph' && this.g.sel) this.pickNode(''); return; }
+      if (e.key === 'Escape') { if (this.search.open || this.pk.open || document.querySelector(':popover-open')) return; else if (this.mode === 'books') { this.leave(); return; } else if (this.mode === 'brief') { e.target.blur(); return; } else if (this.phoneOpen && innerWidth <= 640) this.back(); else if (this.mode === 'review') this.leaveReview(); else if (this.mode === 'graph' && this.g.sel) this.pickNode(''); return; }
       if (this.mode === 'edit') {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); this.save(); }
         return;
       }
-      if (typing || this.search.open || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (typing || this.search.open || this.pk.open || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === '/') { e.preventDefault(); this.openSearch(); return; }
+      if (this.mode === 'books') return;
+      if (this.local && this.home === this.mode && e.key === 'o') { e.preventDefault(); this.openPicker('book'); return; }
       const jump = this.home === this.mode && MODES.find(([, , , , k]) => k.toLowerCase() === e.key);
       if (jump) { e.preventDefault(); this.setMode(jump[0]); return; }
       if (this.mode === 'brief') return;

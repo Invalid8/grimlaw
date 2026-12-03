@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -106,4 +106,39 @@ test('the Brief page gives word for word what larp brief gives an agent', async 
   assert.match(text, /Sheet bounce \(case\.[^)]+\): (rejected: )?“this bounce is too much”/);
   assert.match(text, /Sheets never bounce.*draft, not approved yet/);
   assert.doesNotMatch(text, /: ##/);
+});
+
+test('the app lists your books, switches between them, and only its owner can', async () => {
+  const at = join(home, 'shelf'), here = { ...env, XDG_CONFIG_HOME: join(at, 'config'), XDG_DATA_HOME: join(at, 'data'), XDG_CACHE_HOME: at };
+  const run = (...args) => execFileSync('node', [BIN, ...args], { cwd: home, env: here, encoding: 'utf8' });
+  run('init', join(at, 'mine'), '--owner', 'Ada');
+  run('init', join(at, 'crew'), '--owner', 'Crew', '--name', 'The crew', '--as', 'team');
+  const child = spawn('node', [BIN, 'view', '--server', '--port', '0', '--book', join(at, 'mine')], { env: here, stdio: 'ignore' });
+  try {
+    const running = join(at, 'mine', '.larp', 'view.json');
+    for (let i = 0; i < 200 && !existsSync(running); i++) await new Promise((r) => setTimeout(r, 50));
+    const base = `http://127.0.0.1:${JSON.parse(readFileSync(running, 'utf8')).port}`;
+    const cookie = `larp_owner=${readFileSync(join(at, 'mine', '.larp', 'owner-key'), 'utf8')}`;
+    const get = (path, headers = { cookie }) => fetch(base + path, { headers });
+    const send = (job) => fetch(`${base}/api/books`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(job) }).then(async (r) => ({ status: r.status, ...await r.json() }));
+
+    const shelf = await (await get('/api/books')).json();
+    assert.deepEqual(shelf.books.map((b) => [b.id, b.title, b.role, b.read]), [['mine', 'Ada’s grimoire', 'personal', true], ['the-crew', 'The crew', 'team', true]]);
+    assert.equal(shelf.also.length, 1);
+    assert.match(await (await get('/b/the-crew/')).text(), /"here":"the-crew"/);
+
+    assert.equal((await send({ do: 'read', id: 'the-crew', on: false })).also.length, 0);
+    assert.match(run('books'), /crew.*off: agents do not read it/);
+    assert.doesNotMatch(run('stats'), /The crew/);
+
+    assert.equal((await send({ do: 'add', from: join(at, 'nowhere') })).status, 400);
+    assert.equal((await send({ do: 'constructor' })).status, 400);
+    assert.deepEqual((await send({ do: 'remove', id: 'the-crew' })).books.map((b) => b.id), ['mine']);
+    assert.ok(existsSync(join(at, 'crew', 'larp.json')));
+
+    assert.equal((await get('/api/books', {})).status, 403);
+    assert.equal((await get('/api/browse?for=book&path=', {})).status, 403);
+    assert.equal((await get('/b/mine/', {})).status, 404);
+    assert.doesNotMatch(await (await get('/', {})).text(), /"books":/);
+  } finally { child.kill(); }
 });

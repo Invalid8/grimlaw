@@ -16,6 +16,7 @@ node bin/larp.mjs brief --book examples/demo-book "onboarding transitions for a 
 |---|---|
 | `bin/larp.mjs` | Reads flags and runs a command |
 | `src/book.mjs` | Finds books, reads and writes atoms (the header parser lives here) |
+| `src/shelf.mjs` | The list of books on this machine: add, switch off, rank, update |
 | `src/search.mjs` | BM25 ranking, nerves, link boosts |
 | `src/commands.mjs` | Every command |
 | `src/import.mjs` | Turns a markdown rules file into laws and cases |

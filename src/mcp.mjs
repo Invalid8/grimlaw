@@ -74,7 +74,7 @@ export async function handle(msg, opts) {
   if (method === 'ping') return ok({});
   if (method === 'tools/list') return ok({ tools: TOOLS });
   if (method === 'tools/call') {
-    const r = await call(params.name, params.arguments || {}, { book: opts.book });
+    const r = await call(params.name, params.arguments || {}, { book: opts.book, stack: opts.stack });
     return ok({ content: [{ type: 'text', text: r.text || '(no output)' }], isError: r.isError });
   }
   return { jsonrpc: '2.0', id, error: { code: -32601, message: `method not found: ${method}` } };
@@ -87,7 +87,7 @@ export function serve(opts) {
     if (!line.trim()) return;
     let msg;
     try { msg = JSON.parse(line); } catch { return send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); }
-    const reply = await handle(msg, opts);
+    const reply = await handle(msg, { ...opts, stack: true });
     if (reply) send(reply);
   });
 }

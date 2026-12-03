@@ -1,5 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
+import { bookTitle } from './shelf.mjs';
+
+const SERVER_SLOT = '<script id="larp-server" type="application/json">null</script>';
+export const withServer = (html, server) => html.replace(SERVER_SLOT, () => SERVER_SLOT.replace('null', () => inScript(server)));
 
 const here = (p) => new URL(p, import.meta.url);
 const read = (p) => readFileSync(here(p), 'utf8').replace(/\r\n/g, '\n');
@@ -17,21 +21,21 @@ const parts = () => ({
   fonts: font('Inter', '../assets/fonts/inter.woff2') + font('JetBrains Mono', '../assets/fonts/jetbrains-mono.woff2'),
 });
 
-export function renderView(book, atoms) {
-  const { page, style, app, alpine, icons, fonts } = parts();
+export function bookData(book, atoms) {
   const owner = book.config.owner || '';
-  const meta = {
-    name: book.config.name || book.name, owner,
-    title: owner ? `${owner}’s grimoire` : book.config.name || book.name,
-    domains: book.config.domains || [], media: book.config.media || {}, nerves: book.nerves || {},
-  };
-  const data = atoms.map((a) => ({
+  const meta = { name: book.name, owner, title: bookTitle(book), domains: book.config.domains || [], media: book.config.media || {}, nerves: book.nerves || {} };
+  return { book: meta, atoms: atoms.map((a) => ({
     id: a.id, kind: a.kind, title: a.title, domain: a.domain || '', status: a.status, since: a.since || '',
     force: a.force || '', scope: a.scope || '', basis: a.basis || '', confidence: a.confidence || '',
     projects: a.projects, keywords: a.keywords, sources: a.sources || [], strength: a.strength || 0,
     path: relative(book.root, a.path), body: a.body, links: a.links,
-  }));
-  const json = JSON.stringify({ book: meta, atoms: data, icons }).replace(/</g, '\\u003c');
+  })) };
+}
+const inScript = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
+
+export function renderView(book, atoms) {
+  const { page, style, app, alpine, icons, fonts } = parts();
+  const data = bookData(book, atoms), meta = data.book, json = inScript({ ...data, icons });
   const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#E9A23B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icons['book-marked']}</svg>`;
   const fill = { TITLE: esc(`${meta.title} · larp`), ICON: `data:image/svg+xml,${encodeURIComponent(mark)}`, FONTS: fonts, STYLE: style, DATA: json, APP: app, ALPINE: alpine };
   return page.replace(/\{\{(TITLE|ICON|FONTS|STYLE|DATA|APP|ALPINE)\}\}/g, (_, k) => fill[k]);

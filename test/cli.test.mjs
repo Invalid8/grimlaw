@@ -89,7 +89,7 @@ test('books add clones a git book as a pack, and update pulls it', () => {
   const out = execFileSync('node', [BIN, 'books', 'add', `file://${src}`], { cwd: home, env: envData, encoding: 'utf8' });
   assert.match(out, /added file:\/\/.* as pack/);
   assert.match(execFileSync('node', [BIN, 'books'], { cwd: home, env: envData, encoding: 'utf8' }), /\(from file:\/\//);
-  assert.match(execFileSync('node', [BIN, 'books', 'update'], { cwd: home, env: envData, encoding: 'utf8' }), /updating file:\/\//);
+  assert.match(execFileSync('node', [BIN, 'books', 'update'], { cwd: home, env: envData, encoding: 'utf8' }), /updated file:\/\//);
 });
 
 test('index writes a browse page with the book embedded', () => {
