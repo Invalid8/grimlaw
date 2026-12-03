@@ -16,7 +16,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // The browser's own remote control, over a pipe.
 function control(bin, profile) {
-  const child = spawn(bin, ['--headless=new', '--remote-debugging-pipe', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--allow-file-access-from-files', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const child = spawn(bin, ['--headless=new', '--remote-debugging-pipe', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--allow-file-access-from-files', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const waiting = new Map(), events = [];
   let id = 0, rest = '';
   const gone = () => { for (const w of waiting.values()) w.reject(new Error(BLOCKED)); waiting.clear(); };
@@ -37,7 +37,7 @@ function control(bin, profile) {
     waiting.set(++id, { resolve, reject });
     child.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
   });
-  return { send, events, close: async () => { child.kill(); await Promise.race([closed, wait(3000)]); } };
+  return { send, events, close: async () => { send('Browser.close').catch(() => {}); await Promise.race([closed, wait(5000)]); child.kill(); await Promise.race([closed, wait(3000)]); } };
 }
 
 // Screenshots of every screen at phone and desktop sizes, light and dark, so an agent sees what it made before showing it.
@@ -55,19 +55,22 @@ export async function look(targets, { out, storage } = {}) {
     browser = control(bin, profile);
     for (const [i, target] of list.entries()) {
       const [page, inside] = part(target), label = (inside.replace(/^[?#/]+/, '') || basename(page)).replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'page';
-      for (const scheme of ['light', 'dark']) for (const [name, width, height] of SIZES) {
+      shots.push(...await Promise.all(['light', 'dark'].flatMap((scheme) => SIZES.map(async ([name, width, height]) => {
         const path = join(folder, `${list.length > 1 ? `${i + 1}-${label}-` : ''}${name}-${scheme}.png`);
         writeFileSync(path, await shoot(browser, address(target), { width, height, scheme, data }));
-        shots.push(path);
-      }
+        return path;
+      }))));
     }
     return shots;
   } catch (e) { throw /EROFS|EACCES|EPERM/.test(e.code) ? new Error(BLOCKED) : e; } finally {
     await browser?.close();
-    if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    if (profile) discard(profile);
   }
 }
 
+function discard(folder) {
+  try { rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* a browser still closing may hold its own temp files; the screenshots are safe */ }
+}
 const part = (target) => { const at = target.search(/[?#]/); return at < 0 ? [target, ''] : [target.slice(0, at), target.slice(at)]; };
 const address = (target) => (/^[a-z]+:\/\//i.test(target) ? target : pathToFileURL(resolve(part(target)[0])).href + part(target)[1]);
 
@@ -78,6 +81,7 @@ async function shoot({ send, events }, url, { width, height, scheme, data }) {
   const tab = (method, params) => send(method, params, sessionId);
   await tab('Page.enable');
   await tab('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+  await tab('Emulation.setFocusEmulationEnabled', { enabled: true });
   await tab('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
   if (data) await tab('Page.addScriptToEvaluateOnNewDocument', { source: `for (const [k, v] of Object.entries(${JSON.stringify(data)})) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v))` });
   const { errorText } = await tab('Page.navigate', { url });
