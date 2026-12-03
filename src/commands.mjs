@@ -599,7 +599,7 @@ export const commands = {
     writeFileSync(agents, readFileSync(agents, 'utf8').replaceAll('{{owner}}', cfg.owner || 'the owner'));
     for (const k of KINDS) mkdirSync(join(dir, 'atoms', KIND_DIR[k]), { recursive: true });
     commands.books(['add', dir], { as: opts.as || 'personal' });
-    console.log(`New book "${cfg.name}" at ${dir}.\nNext: set "owner" in larp.json, add your first law with \`larp new law --domain <domain> <title>\`, and point your agents at ${agents}.`);
+    console.log(`New book "${cfg.name}" at ${dir}.\nNext: ${cfg.owner ? '' : 'set "owner" in larp.json, '}bring in rules they already have (larp import <file>) or let the book grow from their reactions, and let their agents know it (larp connect).`);
   },
 
   pack(args, opts) {
