@@ -15,10 +15,23 @@ export function concepts(books) {
   }
   return [...map].map(([concept, set]) => ({ concept, aliases: [...set] }));
 }
-export function conceptsIn(text, C) {
-  const t = ` ${text.toLowerCase()} `;
-  return C.filter(({ aliases }) => aliases.some((al) => t.includes(al))).map((c) => c.concept);
+// whole words in any form: "tap" finds "tapped", and "ios" does not find "kiosk"
+const LETTER = /[\p{L}\p{N}]/u;
+const ENDS_WORD = /(?:s|es|d|[a-z]?ed|[a-z]?ing)?(?![\p{L}\p{N}])/uy;
+function hasWord(text, word) {
+  const opens = LETTER.test(word[0]), closes = LETTER.test(word.at(-1));
+  for (let i = text.indexOf(word); i >= 0; i = text.indexOf(word, i + 1)) {
+    if (opens && i && LETTER.test(text[i - 1])) continue;
+    ENDS_WORD.lastIndex = i + word.length;
+    if (!closes || ENDS_WORD.test(text)) return true;
+  }
+  return false;
 }
+export function mentions(text, words) {
+  const t = ` ${text.toLowerCase()} `;
+  return words.some((w) => w && hasWord(t, w.toLowerCase()));
+}
+export const conceptsIn = (text, C) => C.filter((c) => mentions(text, c.aliases)).map((c) => c.concept);
 export function tagAtoms(atoms, C) {
   for (const a of atoms) a.auto = conceptsIn(`${a.title} ${a.body}`, C);
   return atoms;
@@ -26,10 +39,10 @@ export function tagAtoms(atoms, C) {
 
 export function queryTerms(q, C) {
   const terms = new Map();
-  for (const t of tokens(q)) terms.set(t, 1);
+  for (const t of tokens(q)) terms.set(t, { weight: 1 });
   for (const c of conceptsIn(q, C)) {
-    terms.set(stem(c), Math.max(terms.get(stem(c)) || 0, .9));
-    for (const al of C.find((x) => x.concept === c).aliases) for (const t of tokens(al)) if (!terms.has(t)) terms.set(t, .35);
+    if (!terms.has(stem(c)) || terms.get(stem(c)).concept) terms.set(stem(c), { weight: .9 });
+    for (const al of C.find((x) => x.concept === c).aliases) for (const t of tokens(al)) if (!terms.has(t)) terms.set(t, { weight: .35, concept: c });
   }
   return terms;
 }
@@ -51,19 +64,23 @@ export function buildIndex(atoms) {
 
 const KIND_WEIGHT = { law: 1, lens: .75, knowledge: .9, reference: .7, case: .55 };
 
-// BM25 over title, keywords and body; a strong case or link passes score to the law it points at;
+// BM25 over title, keywords and body, where the other words of a concept count once, by the best of them; a strong case or link passes score to the law it points at;
 // drafts and retired atoms sink; laws backed by more cases rise; books weigh by role.
 export function score(index, terms, byId) {
   const { docs, df, avg, N } = index, k1 = 1.2, b = .75;
   const res = [];
   for (const d of docs) {
     let s = 0;
-    for (const [t, w] of terms) {
+    const widened = new Map();
+    for (const [t, { weight, concept }] of terms) {
       const n = df.get(t); if (!n) continue;
       const idf = Math.log(1 + (N - n + .5) / (n + .5));
       const tf = d.fields.title.filter((x) => x === t).length * 3 + d.fields.keywords.filter((x) => x === t).length * 2 + d.fields.body.filter((x) => x === t).length;
-      if (tf) s += w * idf * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * d.len / avg));
+      if (!tf) continue;
+      const gain = weight * idf * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * d.len / avg));
+      if (concept) widened.set(concept, Math.max(widened.get(concept) || 0, gain)); else s += gain;
     }
+    for (const gain of widened.values()) s += gain;
     if (s > 0) res.push({ a: d.a, s });
   }
   const top = new Map(res.map((r) => [r.a.ref, r]));

@@ -15,8 +15,10 @@
   "ease-in",
   "bezier",
   "curve",
-  "decelerat",
-  "accelerat"
+  "decelerate",
+  "deceleration",
+  "accelerate",
+  "acceleration"
  ],
  "spring": [
   "spring",
@@ -144,7 +146,9 @@
  ],
  "contrast": [
   "contrast",
-  "legib",
+  "legible",
+  "legibility",
+  "unreadable",
   "4.5:1",
   "3:1",
   "faded",
@@ -328,7 +332,8 @@
   "listen",
   "microphone",
   "read aloud",
-  "screen reader"
+  "screen reader",
+  "voiceover"
  ],
  "hardware": [
   "hardware",
@@ -375,7 +380,8 @@
   "beat"
  ],
  "accessibility": [
-  "accessib",
+  "accessible",
+  "accessibility",
   "reduced motion",
   "screen reader",
   "a11y",
@@ -428,7 +434,8 @@
   "sentence",
   "label",
   "caption",
-  "title"
+  "title",
+  "explain"
  ],
  "states": [
   "state",
@@ -470,5 +477,18 @@
   "sign-off",
   "approved",
   "measured"
+ ],
+ "format": [
+  "format",
+  "aspect ratio",
+  "ratio",
+  "square",
+  "near-square",
+  "portrait",
+  "landscape",
+  "4:5",
+  "9:16",
+  "16:9",
+  "1:1"
  ]
 }

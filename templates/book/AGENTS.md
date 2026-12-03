@@ -55,7 +55,7 @@ Use `larp new knowledge --domain <shelf> <title>` with `## In short`, `## Detail
 
 ## When a search misses
 
-Add the missing words to the right concept in `nerves.json`, add the query to `evals/queries.json`, and check that `larp eval` did not drop.
+Add the missing words to the right concept in `nerves.json` (write whole words: "tap" also finds "tapped" and "tapping", but never the inside of another word), add the query to `evals/queries.json`, and check that `larp eval` did not drop.
 
 ## Writing atoms
 

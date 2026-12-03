@@ -1,4 +1,4 @@
-import { queryTerms, buildIndex, score } from './search.mjs';
+import { queryTerms, buildIndex, score, mentions } from './search.mjs';
 
 export const BUDGET = 7000;
 const BADGE = { never: 'NEVER', always: 'ALWAYS', default: 'DEFAULT', maybe: 'MAYBE', spec: 'SPEC' };
@@ -11,7 +11,7 @@ const moment = (c) => [c.keywords.includes('reject') ? 'rejected' : c.keywords.i
 export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const t = ` ${task.toLowerCase()} `;
   const allMedia = Object.assign({}, ...books.map((b) => b.config.media || {}));
-  const named = Object.keys(allMedia).filter((m) => allMedia[m].some((w) => t.includes(w.toLowerCase())));
+  const named = Object.keys(allMedia).filter((m) => mentions(task, allMedia[m]));
   const fits = (a) => !(a.scope || '').startsWith('project:') || t.includes(a.scope.slice(8).toLowerCase());
   const live = atoms.filter((a) => a.status !== 'retired' && !a.links.superseded_by.length && fits(a));
   const amendedBy = new Map();
