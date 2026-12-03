@@ -6,7 +6,7 @@ const BADGE = { never: 'NEVER', always: 'ALWAYS', default: 'DEFAULT', maybe: 'MA
 export const badge = (a) => a.kind !== 'law' ? '' : `[${BADGE[a.force] || '?'}${a.scope && a.scope !== 'universal' ? ` · ${a.scope.replace('project:', '')}` : ''}${a.basis === 'consensus' ? ' · industry' : ''}] `;
 // The first whole sentence. One too long to fit ends at a clause or a word, never inside one.
 export function firstSentence(s, max = 320) {
-  const t = s.replace(/^#+ .*$/gm, '').replace(/\s+/g, ' ').trim(), whole = t.match(/^.{20,}?[.!?](?=\s|$)/)?.[0] || t;
+  const t = s.replace(/^#+ .*$/gm, '').replace(/\s+/g, ' ').trim(), whole = t.match(/^.{20,}?(?<!\b(?:Fig|fig|e\.g|i\.e|vs|etc|No|St|Dr|Mr|Ms))[.!?](?=\s+["“‘(]?[\p{Lu}\p{N}]|$)/u)?.[0] || t;
   if (whole.length <= max) return whole;
   const cut = whole.slice(0, max), clause = Math.max(cut.lastIndexOf('; '), cut.lastIndexOf(': '), cut.lastIndexOf(', '));
   return `${cut.slice(0, clause > max * .5 ? clause : cut.lastIndexOf(' '))}…`;
@@ -45,8 +45,8 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const terms = queryTerms(subject, C);
   for (const w of tokens(task)) if (mediumWords.has(w) && !terms.has(w)) terms.set(w, { weight: subject ? .3 : 1 });
   const ranked = (kind) => {
-    const index = buildIndex(live.filter((a) => a.kind === kind)), real = realMatch(index, terms);
-    const res = score(index, terms, byId).filter((r) => kind !== 'law' || real(r.s));
+    const index = buildIndex(live.filter((a) => a.kind === kind)), real = realMatch(index, terms, Math.max(index.N, live.filter((a) => a.kind === 'law').length));
+    const res = score(index, terms, byId).filter((r) => kind === 'case' || kind === 'lens' || real(r.s));
     for (const r of res) if (kind === 'law') r.s *= (mediumOf(r.a) ? (named.includes(mediumOf(r.a)) ? 1.3 : .45) : 1) * (ownPlace(r.a) ? .45 : 1);
     return res.sort((x, y) => y.s - x.s);
   };
@@ -65,7 +65,7 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
 
   const hits = subject ? ranked('law') : [], floor = (hits[0]?.s || 0) * .3;
   const close = once(hits.filter((r) => r.s >= floor).map((r) => r.a)).slice(0, 10);
-  const ofMedium = lead.flatMap((m) => byWeight(settled.filter((a) => a.scope === m)));
+  const ofMedium = lead.flatMap((m) => byWeight(settled.filter((a) => a.scope === m && (!subject || hard(a)))));
   const law = once([...close, ...ofMedium]).slice(0, Math.max(close.length, subject ? 8 : 10));
   const base = byWeight(settled.filter((a) => hard(a) && a.scope === 'universal' && !mediumOf(a) && !law.includes(a))).slice(0, Math.max(8, 14 - law.length));
   const draft = (a) => a.status === 'draft' ? ' (draft, not approved yet)' : '';

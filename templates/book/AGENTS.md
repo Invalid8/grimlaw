@@ -29,6 +29,8 @@ You only need a shell and Node 18 or later: `npx @larp/cli <command>`, or `larp 
 
 Use `larp find <words>` to look things up mid-task.
 
+Never hand over work you have not seen. Open it and take screenshots at phone and desktop sizes before you check it against the lenses. If you cannot see it (no browser, blocked), get one working or say so and stop.
+
 ## How strong is a law
 
 - **force**: `never` and `always` are hard rules; `default` holds unless you have a stated reason; `maybe` is worth trying; `spec` is an approved design for one project, so copy it there and nowhere else.
