@@ -235,9 +235,12 @@ export const commands = {
       return console.log(`Added their words to ${opts.add}. Fill in its ## Lesson from them, then link it to a law if one says the same.`);
     }
     if (!opts.said || !title) throw new Error('usage: larp capture --said "their exact words" --shown "what they were looking at" [--verdict praise|reject] [--project P] [--law id] <short title>');
-    const d = today(), slug = slugify(title);
-    mkdirSync(join(home.root, 'atoms/cases'), { recursive: true });
-    const path = join(home.root, 'atoms/cases', `${d}-${slug}.md`);
+    if (opts.law) need(byId, opts.law);
+    const d = today(), dir = join(home.root, 'atoms/cases'), name = slugify(title);
+    let slug = name;
+    for (let n = 2; existsSync(join(dir, `${d}-${slug}.md`)); n++) slug = `${name}-${n}`;
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, `${d}-${slug}.md`);
     writeFileSync(path, serialise({ id: `case.${d}-${slug}`, kind: 'case', title, status: 'approved', since: d, by: opts.machine || home.config.machine || hostname(), keywords: opts.verdict ? [opts.verdict] : [], projects: opts.project ? [opts.project] : [], links: { example_of: opts.law ? [opts.law] : [] },
       body: `## Shown\n\n${opts.shown || ''}\n\n## Verdict\n\n> ${opts.said}\n\n## Change\n\n## Lesson\n` }));
     console.log(path);

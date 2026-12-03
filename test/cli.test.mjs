@@ -110,3 +110,12 @@ test('a book reached through a linked folder is still one book', () => {
   assert.equal(larp(home, 'books').match(/^personal/gm).length, 1);
   assert.equal(own(home, 'stats').length, 1);
 });
+
+test('a capture never replaces another, and never links to a law that is not there', () => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'larp-capture-')), 'book');
+  larp(tmpdir(), 'init', dir, '--owner', 'Ada');
+  for (const said of ['the first words', 'the second words']) larp(dir, 'capture', '--said', said, '--shown', 'a page', 'Same title');
+  const cases = readdirSync(join(dir, 'atoms/cases')).map((f) => readFileSync(join(dir, 'atoms/cases', f), 'utf8')).join('');
+  assert.match(cases, /the first words[\s\S]*the second words|the second words[\s\S]*the first words/);
+  assert.throws(() => execFileSync('node', [BIN, 'capture', '--said', 'x', '--law', 'motion.gone', 'Other'], { cwd: dir, env, stdio: 'pipe' }), /no atom motion.gone/);
+});
