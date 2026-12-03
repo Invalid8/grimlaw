@@ -78,6 +78,6 @@ test('a law is never cut inside a word', () => {
 });
 
 test('praise that does not say why is noticed', () => {
-  for (const said of ['this came out really well', 'Great!', 'this is ugly']) assert.equal(saysWhy(said), false, said);
+  for (const said of ['great work', 'Great!', 'this is ugly']) assert.equal(saysWhy(said), false, said);
   for (const said of ['love how the border moves around the title', 'feels too fady']) assert.equal(saysWhy(said), true, said);
 });

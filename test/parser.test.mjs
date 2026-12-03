@@ -25,13 +25,13 @@ test('scalars: plain, quoted, colons, hashes and unicode', () => {
 
 test('lists: inline with quoted commas, empty, and block lists', () => {
   const h = parseHeader([
-    'projects: [Paper Lantern, "Acme, Inc", \'O\'\'Neil\']',
+    'projects: [Orbit Books, "Acme, Inc", \'O\'\'Neil\']',
     'keywords: []',
     'sources:',
     '  - https://example.com/a?b=1#frag',
     '  - "second: source"',
   ].join('\n'));
-  assert.deepEqual(h.projects, ['Paper Lantern', 'Acme, Inc', "O'Neil"]);
+  assert.deepEqual(h.projects, ['Orbit Books', 'Acme, Inc', "O'Neil"]);
   assert.deepEqual(h.keywords, []);
   assert.deepEqual(h.sources, ['https://example.com/a?b=1#frag', 'second: source']);
 });
@@ -57,9 +57,9 @@ test('atoms: CRLF, BOM, no body, missing link types filled in', () => {
 test('serialise → parse round-trips awkward values', () => {
   const atom = {
     id: 'screens.editor-bars', kind: 'law', title: 'Toolbar: undo on the left, settings one click away', domain: 'screens',
-    status: 'approved', since: '2026-11-11', keywords: ['example-values'], projects: ['Comet Studio', 'Acme, Inc'],
-    force: 'default', scope: 'project:Comet Studio', basis: 'taste', sources: ['https://a.example/x#y'],
-    links: { derived_from: ['case.2026-11-11-comet-studio-editor-bar'], related: [], supersedes: [], superseded_by: [], amends: [], exception_to: [], contradicts: [], example_of: [] },
+    status: 'approved', since: '2026-11-11', keywords: ['example-values'], projects: ['Orbit Studio', 'Acme, Inc'],
+    force: 'default', scope: 'project:Orbit Studio', basis: 'taste', sources: ['https://a.example/x#y'],
+    links: { derived_from: ['case.2026-11-11-orbit-studio-editor-bar'], related: [], supersedes: [], superseded_by: [], amends: [], exception_to: [], contradicts: [], example_of: [] },
     body: 'Undo and redo sit beside Back.\n\n> "you don\'t need to complete the file name"',
   };
   const back = parseAtom(write('rt.md', serialise(atom)));
