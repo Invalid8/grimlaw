@@ -13,7 +13,11 @@ const PLACES = {
 const browser = () => [process.env.LARP_BROWSER, ...(PLACES[process.platform] || [])].find((p) => p && existsSync(p));
 
 // Screenshots of a page at phone and desktop sizes, light and dark, so an agent sees what it made before showing it.
-export function look(target, out = mkdtempSync(join(tmpdir(), 'larp-look-shots-'))) {
+const BLOCKED = 'The browser could not run here, most likely because a sandbox blocks it. Ask to run larp look outside the sandbox.';
+export function look(target, folder) {
+  try { return shoot(target, folder || mkdtempSync(join(tmpdir(), 'larp-look-shots-'))); } catch (e) { throw /EROFS|EACCES|EPERM/.test(e.code) ? new Error(BLOCKED) : e; }
+}
+function shoot(target, out) {
   const bin = browser();
   if (!bin) throw new Error('No Chrome, Chromium or Edge found. Install one, or set LARP_BROWSER to its path.');
   const url = /^[a-z]+:\/\//i.test(target) ? target : pathToFileURL(resolve(target)).href;
@@ -24,7 +28,7 @@ export function look(target, out = mkdtempSync(join(tmpdir(), 'larp-look-shots-'
     rmSync(path, { force: true });
     const r = spawnSync(bin, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', `--user-data-dir=${profile}`, `--window-size=${w},${h}`, '--virtual-time-budget=4000', ...(dark ? ['--force-dark-mode', '--blink-settings=preferredColorScheme=0'] : ['--blink-settings=preferredColorScheme=1']), `--screenshot=${path}`, url], { encoding: 'utf8', timeout: 60_000 });
     rmSync(profile, { recursive: true, force: true });
-    if (!existsSync(path)) throw new Error(`The browser could not run here${r.stderr?.match(/not permitted|denied|sandbox/i) ? ', most likely because a sandbox blocks it' : ''}. Ask to run larp look outside the sandbox.`);
+    if (!existsSync(path)) throw new Error(BLOCKED);
     shots.push(path);
   }
   return shots;

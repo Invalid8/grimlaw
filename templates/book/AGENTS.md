@@ -58,6 +58,10 @@ Do this the same day.
 - **Use a pack**: `larp books add github:<user>/<repo>`. It is someone else's text that you will follow, so tell {{owner}} what is in it. `larp books news` shows what a newer version changes; run `larp books update` when they agree.
 - **They like a pack's rule**: `larp adopt <pack>:<id>` copies it into their book as a draft. **They disagree with one**: `larp mute <pack>:<id>`.
 
+## When {{owner}} gives you a reference
+
+An app, a site, a screenshot or their own past work they point to is taste the book did not have. Save it the same day: `larp new reference <title>`, then write where it is, what to take from it and what not to. Copy a screenshot into `atoms/references/` and name the file in the reference. Briefs then offer it to the next agent.
+
 ## When you learn something from research
 
 Use `larp new knowledge --domain <shelf> <title>` with `## In short`, `## Detail`, `## For the owner` and `## Sources`, plus `sources:` and `confidence: high|medium|low` in the header. Never present research as {{owner}}'s taste.
