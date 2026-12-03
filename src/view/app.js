@@ -770,18 +770,20 @@ document.addEventListener('alpine:init', () => {
       const of = (kind) => picked[kind].map((ref) => this.briefBook.byId.get(ref)), open = (a) => esc(a.book.href ? `${a.book.href}#/${SLUG[a.kind]}/${encodeURIComponent(a.id)}` : this.href(a.id)), mono = (t) => `<span class="mono">${esc(t)}</span>`;
       const block = (title, list, row) => list.length ? `<section class="b-block">${mono(title)}${list.map(row).join('')}</section>` : '';
       const row = (a, extra = '') => `<a class="b-row" href="${open(a)}">${extra}<span>${esc(a.title)}</span></a>`;
-      const laws = of('law').map((a, i) => {
+      const rows = (list, from) => list.map((a, i) => {
         const weight = [a.force, a.scope && a.scope !== 'universal' ? scopeLabel(a.scope) : '', a.basis === 'consensus' ? 'industry' : '', a.status === 'draft' ? 'draft' : '', a.book.href ? a.book.title : ''].filter(Boolean).join(' · ');
-        return `<a class="b-row b-law" href="${open(a)}"><span class="mono num">${String(i + 1).padStart(2, '0')}</span><span>${esc(a.title)}</span><span class="mono${a.force === 'never' ? ' c-never' : ''}">${esc(weight)}</span></a>`;
+        return `<a class="b-row b-law" href="${open(a)}"><span class="mono num">${String(from + i + 1).padStart(2, '0')}</span><span>${esc(a.title)}</span><span class="mono${a.force === 'never' ? ' c-never' : ''}">${esc(weight)}</span></a>`;
       }).join('');
-      return `<section class="b-block b-laws">${mono('Follow these laws')}${laws || '<p class="b-none"><span>Your book has no law for this yet. Agents still get the questions to check, and what you say about the work can become the first law.</span></p>'}</section><div class="b-side">`
+      const laws = rows(of('law'), 0), base = rows(of('base'), picked.law.length);
+      return `<div class="b-main"><section class="b-block b-laws">${mono('Follow these laws')}${laws || '<p class="b-none"><span>Your book has no law for this yet. Agents still get the questions to check, and what you say about the work can become the first law.</span></p>'}</section>${base ? `<section class="b-block">${mono('Hard rules, whatever you make')}${base}</section>` : ''}</div><div class="b-side">`
         + block('Check before showing', of('lens'), (a) => row(a, '<span class="b-ring"></span>'))
         + block('Closest moments', of('case'), (a) => { const q = this.quotes(a)[0]; return `<a class="b-moment" href="${open(a)}">${q ? `<span><span class="q">${esc(clip(q, 160))}</span></span>` : `<span>${esc(a.title)}</span>`}${mono([(a.projects || [])[0] || a.title, date(a.since, false)].filter(Boolean).join(' · '))}</a>`; })
         + block('Research', of('knowledge'), (a) => row(a)) + block('References', of('reference'), (a) => row(a)) + '</div>';
     },
     get briefStats() {
       const { picked } = this.brief, words = { law: ['law', 'laws'], lens: ['lens', 'lenses'], case: ['case', 'cases'], knowledge: ['note', 'notes'], reference: ['reference', 'references'] };
-      return Object.entries(words).filter(([k]) => picked[k].length).map(([k, w]) => plural(picked[k].length, w));
+      const n = (k) => picked[k].length + (k === 'law' ? picked.base.length : 0);
+      return Object.keys(words).filter(n).map((k) => plural(n(k), words[k]));
     },
     get briefSize() { const k = (n) => (n / 1000).toFixed(1).replace('.0', '') + 'k'; return `${k(this.brief.length)} of ${k(this.brief.budget)} characters${this.brief.cut ? ', cut to fit' : ''}`; },
     get graphData() { return this.memo('graph', () => this.graphOf()); },

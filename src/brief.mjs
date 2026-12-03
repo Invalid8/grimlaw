@@ -1,45 +1,92 @@
-import { queryTerms, buildIndex, score, mentions } from './search.mjs';
+import { ROLES } from './book-roles.mjs';
+import { queryTerms, buildIndex, score, mentions, tokens, realMatch } from './search.mjs';
 
-export const BUDGET = 7000;
+export const BUDGET = 9000;
 const BADGE = { never: 'NEVER', always: 'ALWAYS', default: 'DEFAULT', maybe: 'MAYBE', spec: 'SPEC' };
 export const badge = (a) => a.kind !== 'law' ? '' : `[${BADGE[a.force] || '?'}${a.scope && a.scope !== 'universal' ? ` · ${a.scope.replace('project:', '')}` : ''}${a.basis === 'consensus' ? ' · industry' : ''}] `;
-export const firstSentence = (s) => { const t = s.replace(/^#+ .*$/gm, '').replace(/\s+/g, ' ').trim(); return (t.match(/^.{20,240}?[.!?](\s|$)/)?.[0] || t.slice(0, 200)).trim(); };
+// The first whole sentence. One too long to fit ends at a clause or a word, never inside one.
+export function firstSentence(s, max = 320) {
+  const t = s.replace(/^#+ .*$/gm, '').replace(/\s+/g, ' ').trim(), whole = t.match(/^.{20,}?[.!?](?=\s|$)/)?.[0] || t;
+  if (whole.length <= max) return whole;
+  const cut = whole.slice(0, max), clause = Math.max(cut.lastIndexOf('; '), cut.lastIndexOf(': '), cut.lastIndexOf(', '));
+  return `${cut.slice(0, clause > max * .5 ? clause : cut.lastIndexOf(' '))}…`;
+}
 const said = (c) => { const q = c.body.match(/^>\s*(\S.*)$/m)?.[1].replace(/^["“]|["”]$/g, '').trim() || ''; return q.length > 160 ? q.slice(0, q.lastIndexOf(' ', 160)) + '…' : q; };
 
 const moment = (c) => [c.keywords.includes('reject') ? 'rejected' : c.keywords.includes('praise') ? 'praised' : '', (c.projects || [])[0]].filter(Boolean).join(', ');
 
+// Words that say "make something" without saying what. They rank nothing.
+const FILLER = new Set(tokens('app application build building create creating design designing develop developing implement make making new product project ship something start thing write work tool simple nice good better great please want need help my me us some i live desktop about'));
+
+// What the task is made for. A medium called by its own name leads; other words only hint at one ("phone"),
+// and say nothing right after a name ("web app" is not a phone app). A dashboard can also be a web page (mediaWithin).
+function mediaOf(task, media, within) {
+  const all = Object.keys(media), names = (m) => [m, m.replace(/-/g, ' ')], wide = (list) => [...new Set([...list, ...list.flatMap((m) => within[m] || [])])];
+  const words = task.split(/\s+/), kept = words.filter((w, i) => !i || !all.some((m) => mentions(words[i - 1], names(m)) && all.some((o) => o !== m && mentions(w, media[o])))).join(' ');
+  const named = all.filter((m) => mentions(task, names(m))), hinted = all.filter((m) => mentions(kept, media[m]));
+  return { sure: named.length > 0, lead: wide(named.length ? named : hinted), named: wide([...named, ...hinted]) };
+}
+
 export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const t = ` ${task.toLowerCase()} `;
   const allMedia = Object.assign({}, ...books.map((b) => b.config.media || {}));
-  const named = Object.keys(allMedia).filter((m) => mentions(task, allMedia[m]));
-  const fits = (a) => !(a.scope || '').startsWith('project:') || t.includes(a.scope.slice(8).toLowerCase());
+  const { sure, lead, named } = mediaOf(task, allMedia, Object.assign({}, ...books.map((b) => b.config.mediaWithin || {})));
+  const mediumOf = (a) => (a.scope in allMedia ? a.scope : a.scope === 'universal' && a.domain in allMedia ? a.domain : '');
+  const inPlace = (a) => (a.scope || '').startsWith('project:') ? t.includes(a.scope.slice(8).toLowerCase()) : !sure || !(a.scope in allMedia) || named.includes(a.scope);
+  const places = new Set(atoms.flatMap((a) => ((a.scope || '').startsWith('project:') ? [a.scope.slice(8).toLowerCase()] : [])));
+  const ownPlace = (a) => places.has((a.domain || '').toLowerCase()) && !t.includes(a.domain.toLowerCase());
+  const fits = (a) => a.kind !== 'law' || inPlace(a);
   const live = atoms.filter((a) => a.status !== 'retired' && !a.links.superseded_by.length && fits(a));
   const amendedBy = new Map();
   for (const a of atoms) for (const id of a.links.amends) (amendedBy.get(id) || amendedBy.set(id, []).get(id)).push(a.ref);
   const once = (list) => list.filter((a, i) => list.findIndex((b) => b.title.toLowerCase() === a.title.toLowerCase()) === i);
-  const terms = queryTerms(task, C);
-  const pick = (kind, n) => {
-    const res = score(buildIndex(live.filter((a) => a.kind === kind)), terms, byId);
-    for (const r of res) if (r.a.scope && r.a.scope in allMedia && !named.includes(r.a.scope)) r.s *= .45;
-    return once(res.sort((x, y) => y.s - x.s).map((r) => r.a)).slice(0, n);
+  const mediumWords = new Set(named.flatMap((m) => tokens([m, ...(allMedia[m] || [])].join(' '))));
+  const subject = task.split(/\s+/).filter((w) => tokens(w).some((x) => !FILLER.has(x) && !mediumWords.has(x))).join(' ');
+  const terms = queryTerms(subject, C);
+  for (const w of tokens(task)) if (mediumWords.has(w) && !terms.has(w)) terms.set(w, { weight: subject ? .3 : 1 });
+  const ranked = (kind) => {
+    const index = buildIndex(live.filter((a) => a.kind === kind)), real = realMatch(index, terms);
+    const res = score(index, terms, byId).filter((r) => kind !== 'law' || real(r.s));
+    for (const r of res) if (kind === 'law') r.s *= (mediumOf(r.a) ? (named.includes(mediumOf(r.a)) ? 1.3 : .45) : 1) * (ownPlace(r.a) ? .45 : 1);
+    return res.sort((x, y) => y.s - x.s);
   };
+  const pick = (kind, n) => once(ranked(kind).map((r) => r.a)).slice(0, n);
+
+  // How much a law holds up whatever the task: how hard it is, how many questions guard it, how many moments taught it.
+  const guards = new Map();
+  for (const l of live) if (l.kind === 'lens' && l.status === 'approved') for (const id of l.links.derived_from) {
+    const law = byId.get(`${l.book.name}:${id}`) || byId.get(id);
+    if (law) guards.set(law.ref, (guards.get(law.ref) || 0) + (l.keywords.includes('always') ? 2 : 1));
+  }
+  const hard = (a) => a.force === 'never' || a.force === 'always';
+  const weight = (a) => ((hard(a) ? 2 : 0) + (a.force === 'never' ? .5 : 0) + (guards.get(a.ref) || 0) + Math.min(2, a.links.derived_from.length) * .5) * ROLES[a.book.role];
+  const byWeight = (list) => once([...list].sort((x, y) => weight(y) - weight(x) || x.title.localeCompare(y.title)));
+  const settled = live.filter((a) => a.kind === 'law' && a.status === 'approved' && !ownPlace(a));
+
+  const hits = subject ? ranked('law') : [], floor = (hits[0]?.s || 0) * .3;
+  const close = once(hits.filter((r) => r.s >= floor).map((r) => r.a)).slice(0, 10);
+  const ofMedium = lead.flatMap((m) => byWeight(settled.filter((a) => a.scope === m)));
+  const law = once([...close, ...ofMedium]).slice(0, Math.max(close.length, subject ? 8 : 10));
+  const base = byWeight(settled.filter((a) => hard(a) && a.scope === 'universal' && !mediumOf(a) && !law.includes(a))).slice(0, Math.max(8, 14 - law.length));
   const draft = (a) => a.status === 'draft' ? ' (draft, not approved yet)' : '';
   const note = (a) => [a.links.exception_to.length ? ` Exception to ${a.links.exception_to.join(', ')}.` : '', amendedBy.get(a.id) ? ` Partly changed by ${amendedBy.get(a.id).join(', ')}; read those first.` : '', books.length > 1 && a.book.role !== 'personal' ? ` (from ${a.book.role} book ${a.book.name})` : '', draft(a)].join('');
   const owners = [...new Set(books.map((b) => b.config.owner).filter(Boolean))].join(' and ') || 'the owner';
-  const full = (a) => `- ${badge(a)}**${a.title}** (${a.ref}): ${firstSentence(a.body)}${a.kind === 'law' ? note(a) : draft(a)}`;
+  const full = (a, max) => `- ${badge(a)}**${a.title}** (${a.ref}): ${firstSentence(a.body, max)}${a.kind === 'law' ? note(a) : draft(a)}`;
   const brief = {
-    law: pick('law', 10),
+    law,
+    base,
     lens: once([...pick('lens', 4), ...live.filter((a) => a.kind === 'lens' && a.keywords.includes('always'))]),
-    case: pick('case', 4),
+    case: once(ranked('case').map((r) => ({ ...r, s: r.s * (r.a.links.example_of.some((id) => law.some((l) => l.id === id)) ? 1.5 : 1) })).sort((x, y) => y.s - x.s).map((r) => r.a)).slice(0, 4),
     knowledge: pick('knowledge', 4),
     reference: pick('reference', 3),
   };
   const out = [`# larp brief: ${task}`, '', `How ${owners} judge${owners.includes(' and ') ? '' : 's'} this kind of work. Follow the laws, check your work against the lenses before showing it, and read a case or source in full when it is close to your task. NEVER and ALWAYS are hard rules; DEFAULT holds unless you have a reason; SPEC applies only to the project named.`, ''];
   const add = (title, list, render) => { if (list.length) out.push(`## ${title}`, '', ...list.map(render), ''); };
-  add('Laws', brief.law, full);
-  add('Lenses (run these before you show anything)', brief.lens, full);
+  add('Laws for this task', brief.law, (a) => full(a));
+  add('Hard rules, whatever you make', brief.base, (a) => full(a, 260));
+  add('Lenses (run these before you show anything)', brief.lens, (a) => full(a));
   add('Closest cases (one moment each, about one screen; the laws above are the rules)', brief.case, (a) => `- ${a.title} (${a.ref})${said(a) ? `: ${moment(a) ? `${moment(a)}: ` : ''}“${said(a)}”` : ''}`);
-  add('Research', brief.knowledge, full);
+  add('Research', brief.knowledge, (a) => full(a));
   add('References', brief.reference, (a) => `- ${a.title} (${a.ref})`);
   let text = out.join('\n');
   const cut = text.length > budget;

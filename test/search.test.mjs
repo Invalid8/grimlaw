@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildIndex, concepts, conceptsIn, mentions, queryTerms, score, tagAtoms } from '../src/search.mjs';
+import { buildIndex, concepts, conceptsIn, mentions, queryTerms, saysWhy, score, tagAtoms } from '../src/search.mjs';
+import { composeBrief, firstSentence } from '../src/brief.mjs';
 
 const book = { name: 'b', role: 'personal', nerves: {
   _about: 'not a concept',
@@ -30,4 +31,42 @@ test('the other words of one concept count once, so a page full of them does not
   ], C);
   const got = score(buildIndex(atoms), queryTerms('video music', C), new Map(atoms.map((a) => [a.id, a]))).map((r) => r.a.id);
   assert.equal(got[0], 'answer');
+});
+
+const config = { owner: 'Ada', media: { mobile: ['phone', 'app'], web: ['page', 'landing', 'browser'], video: ['promo'], dashboard: ['admin'] }, mediaWithin: { dashboard: ['web'] } };
+const shelf = { ...book, config };
+const law = (id, scope, title, more = {}) => ({ ...atom(id, title, `${title}, and here is why.`), book: shelf, status: 'approved', domain: 'layout', force: 'always', basis: 'taste', scope, ...more, links: { derived_from: [], example_of: [], related: [], superseded_by: [], amends: [], exception_to: [], ...more.links } });
+const brief = (task) => {
+  const atoms = tagAtoms([
+    law('phone', 'mobile', 'An app never shows its name in an app screen'), law('film', 'video', 'A web app is shown moving in a promo'),
+    law('url', 'web', 'Where you are lives in the address'), law('tool', 'dashboard', 'Staff lists open on what is live'),
+    law('slop', 'universal', 'Avoid the generic look', { force: 'never' }), law('map', 'universal', 'Dark land on a dark map', { force: 'default' }),
+    law('orbit', 'project:Orbit', 'Orbit web app is orange', { force: 'spec' }), law('story', 'universal', 'An Orbit story is short', { domain: 'orbit' }),
+    { ...law('lens', undefined, 'Could this be a template?', { links: { derived_from: ['slop'] } }), kind: 'lens', keywords: ['always'] },
+  ], C);
+  return composeBrief({ books: [shelf], atoms, byId: new Map(atoms.map((a) => [a.id, a])), C }, task).picked;
+};
+
+test('a vague task gets the laws of what it is made for, and your hard rules', () => {
+  const web = brief('building a web app');
+  assert.deepEqual(web.law, ['url']);
+  assert.deepEqual(web.base, ['slop']);
+  assert.deepEqual(brief('make an app').law, ['phone']);
+  assert.ok(brief('a web app for phone and laptop').law.includes('url'));
+  assert.deepEqual(brief('design a landing page').law, ['url']);
+  assert.deepEqual(brief('a dashboard').law, ['tool', 'url']);
+  assert.ok(brief('the map on a web page').law.includes('map'));
+  assert.ok(brief('an Orbit web app').law.includes('orbit'));
+});
+
+test('a law is never cut inside a word', () => {
+  assert.equal(firstSentence('A rule that is short and whole. Then more.'), 'A rule that is short and whole.');
+  const long = `${'A long rule that keeps going '.repeat(20)}until here.`, cut = firstSentence(long);
+  assert.ok(cut.length <= 321 && cut.endsWith('…'));
+  assert.ok(long.startsWith(cut.slice(0, -1)) && long[cut.length - 1] === ' ');
+});
+
+test('praise that does not say why is noticed', () => {
+  for (const said of ['this came out really well', 'Great!', 'this is ugly']) assert.equal(saysWhy(said), false, said);
+  for (const said of ['love how the border moves around the title', 'feels too fady']) assert.equal(saysWhy(said), true, said);
 });

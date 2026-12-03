@@ -9,7 +9,7 @@ import { problemsIn, scopeFits } from './problems.mjs';
 import { renderView } from './view.mjs';
 import { sync as syncBook, isRepo, remoteOf } from './sync.mjs';
 import { hostname } from 'node:os';
-import { concepts, conceptsIn, tagAtoms, buildIndex, score, queryTerms, tokens } from './search.mjs';
+import { concepts, conceptsIn, tagAtoms, buildIndex, score, queryTerms, tokens, realMatch, saysWhy } from './search.mjs';
 
 const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), '..', 'templates');
 const today = () => new Date().toISOString().slice(0, 10);
@@ -217,6 +217,13 @@ export const commands = {
   capture(args, opts) {
     const { home, atoms, byId, C } = homeOnly(opts);
     const title = args.join(' ');
+    if (opts.add && opts.said) {
+      const c = need(byId, opts.add);
+      if (c.kind !== 'case') throw new Error(`${opts.add} is not a case`);
+      c.body = c.body.replace(/(## Verdict\n[\s\S]*?)\s*(?=\n## |$)/, (_, said) => `${said.trimEnd()}\n>\n> ${opts.said}\n`);
+      save(c);
+      return console.log(`Added their words to ${opts.add}. Fill in its ## Lesson from them, then link it to a law if one says the same.`);
+    }
     if (!opts.said || !title) throw new Error('usage: larp capture --said "their exact words" --shown "what they were looking at" [--verdict praise|reject] [--project P] [--law id] <short title>');
     const d = today(), slug = slugify(title);
     mkdirSync(join(home.root, 'atoms/cases'), { recursive: true });
@@ -224,10 +231,12 @@ export const commands = {
     writeFileSync(path, serialise({ id: `case.${d}-${slug}`, kind: 'case', title, status: 'approved', since: d, by: opts.machine || home.config.machine || hostname(), keywords: opts.verdict ? [opts.verdict] : [], projects: opts.project ? [opts.project] : [], links: { example_of: opts.law ? [opts.law] : [] },
       body: `## Shown\n\n${opts.shown || ''}\n\n## Verdict\n\n> ${opts.said}\n\n## Change\n\n## Lesson\n` }));
     console.log(path);
+    if (!saysWhy(opts.said)) console.log(`\nTheir words don't say what ${opts.verdict === 'reject' ? 'was wrong' : 'worked'}. Ask them one short question now ("${opts.verdict === 'reject' ? 'What bothers you most about it?' : 'What did you like most about it?'}"), then save the answer: larp capture --add case.${d}-${slug} --said "their answer"`);
     if (opts.law) return console.log('Linked. Run `larp index` to strengthen the law.');
     const laws = atoms.filter((a) => a.kind === 'law' && a.status !== 'retired' && !a.links.superseded_by.length);
-    const hits = score(buildIndex(laws), queryTerms(`${title} ${opts.said} ${opts.shown || ''}`, C), byId).slice(0, 3);
-    if (!hits.length) return console.log('No law is close to this. When another case says the same thing, `larp distill --write` drafts one.');
+    const index = buildIndex(laws), terms = queryTerms(`${title} ${opts.said} ${opts.shown || ''}`, C), real = realMatch(index, terms);
+    const hits = score(index, terms, byId).filter((r, i, all) => real(r.s) && r.s >= all[0].s * .7).slice(0, 3);
+    if (!hits.length) return console.log('\nNo law is close to this, so leave it unlinked. When another case says the same thing, `larp distill --write` drafts one.');
     console.log('\nNot linked yet. The closest laws, if one says the same thing:');
     hits.forEach((r, i) => console.log(`  ${i + 1}. ${short(r.a)}\n     ${firstSentence(r.a.body)}`));
     console.log(`\nLink the one that does: larp link case.${d}-${slug} example_of <law id>. If none does, leave it; \`larp distill\` finds its law once another case says the same.`);
@@ -290,16 +299,23 @@ export const commands = {
     const { home, atoms, byId, C } = homeOnly(opts);
     const path = join(home.root, 'evals', 'queries.json');
     const qs = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : [];
-    if (!qs.length) return console.log('No evals yet. Add {"q": "...", "expect": ["id"]} entries to evals/queries.json.');
+    if (!qs.length) return console.log('No evals yet. Add {"q": "...", "expect": ["id"]} (a search) or {"task": "...", "expect": ["id"], "never": ["id"]} (a brief) to evals/queries.json.');
     const index = buildIndex(atoms);
-    let hit = 0, total = 0;
-    for (const { q, expect, within = 5 } of qs) {
+    let hit = 0, total = 0, right = 0, wanted = 0;
+    for (const { task, expect = [], never = [] } of qs.filter((x) => x.task)) {
+      const { law, base } = composeBrief({ books: [home], atoms, byId, C }, task).picked, got = [...law, ...base];
+      const missing = expect.filter((id) => !got.includes(id)), wrong = never.filter((id) => got.includes(id));
+      wanted += expect.length + never.length; right += expect.length + never.length - missing.length - wrong.length;
+      if (missing.length || wrong.length) console.log(`BRIEF "${task}":${missing.length ? ` left out ${missing.join(', ')}` : ''}${missing.length && wrong.length ? ';' : ''}${wrong.length ? ` should not have ${wrong.join(', ')}` : ''}`);
+    }
+    for (const { q, expect, within = 5 } of qs.filter((x) => x.q)) {
       const got = score(index, queryTerms(q, C), byId).slice(0, within).map((r) => r.a.id);
       const ok = expect.filter((id) => got.includes(id));
       hit += ok.length; total += expect.length;
       if (ok.length < expect.length) console.log(`MISS "${q}": wanted ${expect.filter((id) => !got.includes(id)).join(', ')}\n      got ${got.join(', ')}`);
     }
-    console.log(`recall ${hit}/${total} (${Math.round(100 * hit / total)}%)`);
+    if (total) console.log(`recall ${hit}/${total} (${Math.round(100 * hit / total)}%)`);
+    if (wanted) console.log(`briefs ${right}/${wanted} (${Math.round(100 * right / wanted)}%)`);
   },
 
   review(args, opts) {
@@ -599,6 +615,7 @@ Read
   larp show <id>              print an atom
 Grow
   larp capture --said "…" --shown "…" [--verdict praise|reject] [--project P] [--law id] <title>
+  larp capture --add <case> --said "…"          add more of their words to a case
   larp new <kind> [--domain d] [--force f --scope s --basis b] <title>
 Start
   larp import <rules.md> [--domain d] [--write] [--approve]   turn CLAUDE.md, AGENTS.md or .cursorrules into a book
@@ -616,7 +633,7 @@ Maintain
   larp view                   open your book in the browser to browse, approve and resolve (--file: just build views/book.html)
   larp index                  tag atoms, link cases to laws, rebuild views/
   larp check                  broken links, duplicates, contradictions, leaked project facts
-  larp eval                   search recall on evals/queries.json
+  larp eval                   your exam: what searches find and what briefs bring up (evals/queries.json)
   larp stats
 Agents (you talk, they run larp)
   larp connect                teach every agent on this machine about your book and remind them to save your reactions

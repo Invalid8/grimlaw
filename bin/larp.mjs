@@ -4,7 +4,7 @@ import { commands, HELP } from '../src/commands.mjs';
 import { findBookRoot, openBook } from '../src/book.mjs';
 import { withSync } from '../src/sync.mjs';
 
-const VALUE_FLAGS = new Set(['owner-token', 'book', 'kind', 'n', 'chars', 'domain', 'force', 'scope', 'basis', 'said', 'shown', 'verdict', 'project', 'law', 'owner', 'name', 'as', 'reason', 'threshold', 'port', 'host', 'token', 'machine']);
+const VALUE_FLAGS = new Set(['owner-token', 'book', 'kind', 'n', 'chars', 'domain', 'force', 'scope', 'basis', 'said', 'shown', 'verdict', 'add', 'project', 'law', 'owner', 'name', 'as', 'reason', 'threshold', 'port', 'host', 'token', 'machine']);
 const BOOL_FLAGS = new Set(['write', 'all', 'approve', 'list', 'no-sync', 'file', 'no-open', 'server']);
 const [cmd, ...rest] = process.argv.slice(2);
 const args = [], opts = {};

@@ -32,6 +32,9 @@ export function mentions(text, words) {
   return words.some((w) => w && hasWord(t, w.toLowerCase()));
 }
 export const conceptsIn = (text, C) => C.filter((c) => mentions(text, c.aliases)).map((c) => c.concept);
+// Praise or a complaint that says nothing about what earned it, like "great work" or "this is ugly".
+const VERDICTS = new Set(tokens('great good nice love like perfect beautiful amazing awesome excellent clean best better much really very so such work job done well yes ok okay this that looks look feels feel bad ugly awful terrible horrible poor hate wrong off weird ass not no more i you me my just omg wow fire insane crazy sick damn thing stuff them here there now is'));
+export const saysWhy = (said) => tokens(said).some((w) => !VERDICTS.has(w));
 export function tagAtoms(atoms, C) {
   for (const a of atoms) a.auto = conceptsIn(`${a.title} ${a.body}`, C);
   return atoms;
@@ -60,6 +63,14 @@ export function buildIndex(atoms) {
   const df = new Map();
   for (const d of docs) for (const t of new Set([...d.fields.title, ...d.fields.keywords, ...d.fields.body])) df.set(t, (df.get(t) || 0) + 1);
   return { docs, df, avg: docs.reduce((s, d) => s + d.len, 0) / Math.max(1, docs.length), N: docs.length };
+}
+
+// Whether a score is a real match: it stands for at least a quarter of what was said, where 1 is every word found once.
+// A small book has few words to find, so less is asked of it.
+export function realMatch(index, terms) {
+  let most = 0;
+  for (const [t, { weight }] of terms) if (weight === 1) { const n = index.df.get(t) || 0; most += Math.log(1 + (index.N - n + .5) / (n + .5)); }
+  return (s) => s > 0 && s >= most * .25 * Math.min(1, index.N / 50);
 }
 
 const KIND_WEIGHT = { law: 1, lens: .75, knowledge: .9, reference: .7, case: .55 };

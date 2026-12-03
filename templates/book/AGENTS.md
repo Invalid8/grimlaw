@@ -41,8 +41,8 @@ A narrow law that overrides a general one links to it with `exception_to`; a new
 
 Do this the same day.
 
-1. Capture the case in their exact words: `larp capture --said "exact words" --shown "what they were looking at" --verdict praise|reject --project <Project> [--law <id>] <short title>`. Then fill in `## Change` and `## Lesson` in the new file.
-2. If an existing law already says it, pass `--law <id>`. Without one, `larp capture` lists the closest laws: if one says the same thing, run the `larp link` line it prints, so the case strengthens that law.
+1. Capture the case in their exact words: `larp capture --said "exact words" --shown "what they were looking at" --verdict praise|reject --project <Project> [--law <id>] <short title>`. Then fill in `## Change` and `## Lesson` in the new file. When their words don't say why ("great work"), ask one short question ("What did you like most about it?") and add the answer: `larp capture --add <case id> --said "…"`.
+2. If an existing law already says it, pass `--law <id>`. Without one, `larp capture` lists laws that are really close, if there are any: if one says the same thing, run the `larp link` line it prints, so the case strengthens that law.
 3. If no law fits, run `larp distill`. It groups cases that say the same thing, points to a law that already covers them, or with `--write` drafts a new law from their quotes. Write the rule into the draft and set its labels (`larp set <id> force|scope|basis <value>`). A law written by an agent stays `draft` until {{owner}} agrees. Show them the rule in plain words and ask; when they say yes, run `larp approve <id>` yourself.
 4. Keep project facts (a product's colours, fonts, components) in a `spec` law scoped to that project. Never put them in a universal law; `larp check` warns when it sees one.
 5. When taste changes: `larp supersede <old> <new>`. To drop a law: `larp retire <id> --reason "…"`. Never delete an atom, and never hand-edit headers when a command can do it (`larp set`, `larp link`, `larp unlink`).
@@ -56,6 +56,8 @@ Use `larp new knowledge --domain <shelf> <title>` with `## In short`, `## Detail
 ## When a search misses
 
 Add the missing words to the right concept in `nerves.json` (write whole words: "tap" also finds "tapped" and "tapping", but never the inside of another word), add the query to `evals/queries.json`, and check that `larp eval` did not drop.
+
+When a brief is weak, add the task instead: `{ "task": "build a web app", "expect": [ids that must be in it], "never": [ids that must not] }`. A rule that belongs in every brief is one a lens marked `always` guards, so link the lens to it.
 
 ## Writing atoms
 

@@ -5,12 +5,13 @@
   "domains": ["process", "visual", "layout", "motion", "interaction", "words", "states", "screens", "data-viz", "video", "brand"],
   "media": {
     "mobile": ["mobile", "phone", "ios", "android", "app"],
-    "web": ["web", "page", "site", "browser"],
-    "video": ["video", "promo", "demo", "film", "edit"],
+    "web": ["web", "page", "site", "website", "webpage", "landing", "homepage", "browser"],
+    "video": ["video", "promo", "demo", "film", "movie edit"],
     "dashboard": ["dashboard", "admin", "console", "internal tool"],
     "brand": ["brand", "logo", "wordmark", "identity"],
     "print": ["print", "pdf", "paper"],
     "desktop-app": ["desktop", "editor"]
   },
+  "mediaWithin": { "dashboard": ["web"] },
   "leakCheck": { "fonts": ["inter", "roboto", "helvetica", "sf pro", "geist"] }
 }

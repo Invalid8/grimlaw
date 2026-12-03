@@ -23,7 +23,7 @@ const parts = () => ({
 
 export function bookData(book, atoms) {
   const owner = book.config.owner || '';
-  const meta = { name: book.name, owner, title: bookTitle(book), domains: book.config.domains || [], media: book.config.media || {}, nerves: book.nerves || {}, leakCheck: book.config.leakCheck || {} };
+  const meta = { name: book.name, owner, title: bookTitle(book), domains: book.config.domains || [], media: book.config.media || {}, mediaWithin: book.config.mediaWithin || {}, nerves: book.nerves || {}, leakCheck: book.config.leakCheck || {} };
   return { book: meta, atoms: atoms.map((a) => ({
     id: a.id, kind: a.kind, title: a.title, domain: a.domain || '', status: a.status, since: a.since || '',
     force: a.force || '', scope: a.scope || '', basis: a.basis || '', confidence: a.confidence || '',
