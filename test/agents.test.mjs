@@ -63,7 +63,7 @@ test('an agent can open the app, which keeps running and is reused', async () =>
   const first = larp('open', '--no-open', '--book', book, '--port', port);
   assert.doesNotMatch(first, /owner=/);
   assert.equal(url(larp('open', '--no-open', '--book', book)), url(first));
-  assert.match(await (await fetch(url(first))).text(), /Ada’s grimoire/);
+  assert.match(await (await fetch(url(first).replace('localhost', '127.0.0.1'))).text(), /Ada’s grimoire/);
   assert.match(larp('close', '--book', book), /Stopped/);
   assert.match(larp('close', '--book', book), /not running/);
 });
