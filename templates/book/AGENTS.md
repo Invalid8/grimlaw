@@ -29,7 +29,7 @@ You only need a shell and Node 18 or later: `npx @larp/cli <command>`, or `larp 
 
 Use `larp find <words>` to look things up mid-task.
 
-Never hand over work you have not seen. Open it and take screenshots at phone and desktop sizes before you check it against the lenses. If you cannot see it (no browser, blocked), get one working or say so and stop.
+Never hand over work you have not seen. Run `larp look <file or url>` for phone and desktop screenshots in light and dark, open every one, and check them against the lenses. If a sandbox blocks it, ask to run it outside. If you still cannot see it, say so and stop.
 
 ## How strong is a law
 

@@ -699,6 +699,7 @@ Agents (you talk, they run larp)
   larp connect                teach every agent on this machine about your book and remind them to save your reactions
   larp disconnect             take that out of every agent again
   larp guide                  what an agent should run for anything you ask; also how to set up a first book
+  larp look <file|url>        phone and desktop screenshots, light and dark, so an agent sees its work before showing it
   larp open                   open the app in the browser and keep it running in the background (larp close stops it)
 
 Sync and serve

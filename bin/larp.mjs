@@ -4,7 +4,7 @@ import { commands, HELP } from '../src/commands.mjs';
 import { findBookRoot, openBook } from '../src/book.mjs';
 import { withSync } from '../src/sync.mjs';
 
-const VALUE_FLAGS = new Set(['owner-token', 'book', 'kind', 'n', 'chars', 'domain', 'force', 'scope', 'basis', 'said', 'shown', 'verdict', 'add', 'project', 'law', 'skip', 'owner', 'name', 'as', 'reason', 'threshold', 'port', 'host', 'token', 'machine']);
+const VALUE_FLAGS = new Set(['owner-token', 'book', 'kind', 'n', 'chars', 'domain', 'force', 'scope', 'basis', 'said', 'shown', 'verdict', 'add', 'project', 'law', 'skip', 'owner', 'name', 'as', 'reason', 'threshold', 'port', 'host', 'token', 'machine', 'out']);
 const BOOL_FLAGS = new Set(['write', 'all', 'approve', 'list', 'no-sync', 'file', 'no-open', 'server']);
 const [cmd, ...rest] = process.argv.slice(2);
 const args = [], opts = {};
@@ -29,6 +29,10 @@ if (cmd === 'mcp') {
 } else if (['connect', 'disconnect', 'guide'].includes(cmd)) {
   const agents = await import('../src/agents.mjs');
   try { agents[cmd](opts); } catch (e) { console.error(`larp ${cmd}: ${e.message}`); process.exit(1); }
+} else if (cmd === 'look') {
+  const { look } = await import('../src/look.mjs');
+  if (!args[0]) { console.error('usage: larp look <file or url> [--out folder]   (phone and desktop screenshots, light and dark)'); process.exit(1); }
+  try { console.log(`${look(args[0], opts.out && resolve(opts.out)).join('\n')}\nOpen every one of these and look hard before you show the work.`); } catch (e) { console.error(`larp look: ${e.message}`); process.exit(1); }
 } else if (cmd === 'open' || cmd === 'close') {
   const { openApp, closeApp } = await import('../src/serve.mjs');
   try { await (cmd === 'open' ? openApp : closeApp)(opts); } catch (e) { console.error(`larp ${cmd}: ${e.message}`); process.exit(1); }
