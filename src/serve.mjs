@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { handle, run } from './mcp.mjs';
-import { commands } from './commands.mjs';
-import { findBookRoot, loadAtoms, openBook, walk } from './book.mjs';
+import { commands, planAbsorb, planImport } from './commands.mjs';
+import { agentNames, connect } from './agents.mjs';
+import { findBookRoot, FORCES, loadAtoms, openBook, parseAtom, serialise, slugify, STATE_DIR, walk } from './book.mjs';
 import { addBook, bookTitle, browse as browseFiles, expand, homeRoot, orderBooks, readBook, removeBook, setRole, shelf, tilde, updateBooks } from './shelf.mjs';
 import { bookData, renderView, withServer } from './view.mjs';
 import { withSync } from './sync.mjs';
@@ -22,8 +23,8 @@ function bookStamp(root) {
 }
 
 export function createBookServer(opts) {
-  const root = opts.book ? resolve(opts.book) : findBookRoot();
-  if (!root) throw new Error('Run this inside a book, or pass --book <path>.');
+  const root = opts.book ? resolve(opts.book) : opts.local ? null : findBookRoot();
+  if (!root && !opts.local) throw new Error('Run this inside a book, or pass --book <path>.');
   const token = opts.token || process.env.LARP_TOKEN || '';
   const ownerToken = opts.ownerToken || process.env.LARP_OWNER_TOKEN || '';
   const same = (a, b) => !!a && !!b && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
@@ -53,6 +54,44 @@ export function createBookServer(opts) {
     return read.get(book.root);
   }
 
+  const blank = { root: STATE_DIR, role: 'personal', config: {}, nerves: {}, name: 'larp' };
+  function create({ owner, folder, teach }) {
+    const name = String(owner || '').trim(), where = String(folder || '').trim(), dir = expand(where);
+    if (!name) throw new Error('Say whose taste the book holds.');
+    if (!where) throw new Error('Say which folder to keep it in.');
+    if (existsSync(dir) && readdirSync(dir).length) throw new Error(`${tilde(dir)} already has files in it. Pick a new folder.`);
+    const shared = shelf(root).some((b) => b.role === 'personal' && b.config.owner !== name);
+    commands.init([dir], { owner: name, ...(shared ? { as: 'team', name } : {}) });
+    if (teach) connect({ book: dir });
+    return { root: dir };
+  }
+  const STARTS = {
+    import: (path, opts) => {
+      const { laws, cases, have } = planImport(path, opts), tally = (key, names) => names.map((name) => ({ name, n: laws.filter((l) => l[key] === name).length })).filter((x) => x.n);
+      return { laws: laws.length, cases: cases.length, have, forces: tally('force', FORCES), domains: tally('domain', [...new Set(laws.map((l) => l.domain))]) };
+    },
+    absorb: (path, opts) => {
+      const { name, report, have } = planAbsorb(path, opts);
+      const rules = report.sort((a, b) => (b.best?.sim || 0) - (a.best?.sim || 0)).map(({ l, best, clash }) => ({ title: l.title, yours: best && { id: best.o.id, title: best.o.title }, group: clash ? 'clash' : best ? 'have' : 'new' }));
+      return { name, laws: report.length, have, rules };
+    },
+  };
+  async function writing(book, cmd, args, fn) {
+    let out;
+    await withSync(book, cmd, args, async () => { out = await quiet(fn); }, () => quiet(() => commands.index([], { book: book.root })));
+    return out;
+  }
+  function writeLaw(book, { title, body, domain, force, scope, basis, from = [] }) {
+    const where = slugify(String(domain || '')), name = String(title || '').trim(), text = String(body || '').trim();
+    if (!where || !slugify(name) || !text) throw new Error('A law needs a title, a rule and a domain.');
+    const path = join(book.root, 'atoms', 'laws', where, `${slugify(name)}.md`);
+    if (existsSync(path)) throw new Error('You already have a law with this title in that domain.');
+    commands.new(['law', name], { book: book.root, domain: where, force, scope, basis });
+    writeFileSync(path, serialise({ ...parseAtom(path), body: text, status: 'approved' }));
+    if (from.length) commands.link([parseAtom(path).id, 'derived_from', ...from], { book: book.root });
+    return bookData(book, [{ ...parseAtom(path), book }]).atoms[0];
+  }
+
   const link = (b) => (b.root === root ? '/' : `/b/${b.id}/`);
   function library(here) {
     const books = shelf(root), titles = new Map();
@@ -65,8 +104,9 @@ export function createBookServer(opts) {
     };
   }
   const rootOf = (id) => { const b = shelf(root).find((x) => x.id === id); if (!b) throw new Error('that book is not on your list any more'); return b.root; };
-  const ownedByOther = (from) => { const path = expand(from); return !shelf().some((b) => b.root === path) && existsSync(join(path, 'larp.json')) && openBook(path).config.owner !== openBook(root).config.owner; };
+  const ownedByOther = (from) => { const path = expand(from); return !shelf().some((b) => b.root === path) && existsSync(join(path, 'larp.json')) && openBook(path).config.owner !== (root && openBook(root).config.owner); };
   const SHELF = {
+    create,
     add: ({ from, as }) => addBook(from, as || (ownedByOther(from) ? 'team' : undefined)),
     read: ({ id, on }) => readBook(rootOf(id), on),
     role: ({ id, as }) => setRole(rootOf(id), as),
@@ -109,7 +149,9 @@ export function createBookServer(opts) {
         return sendJson(res, 200, batch ? replies : replies[0]);
       }
       const [, id, path] = url.pathname.match(/^\/b\/([\w-]+)(\/.*)$/) || [null, '', url.pathname];
-      const book = id ? keeper && shelf(root).find((b) => b.id === id) : shelf(root).find((b) => b.root === root);
+      const first = !root && keeper && shelf().find((b) => b.role === 'personal');
+      if (!id && path === '/' && first) return send(res, 303, 'text/plain', '', { location: link(first) });
+      const book = id ? keeper && shelf(root).find((b) => b.id === id) : root ? shelf(root).find((b) => b.root === root) : blank;
       if (!book) return sendJson(res, 404, { error: 'not found' });
       const here = book.root, mine = owner && !book.source;
       const body = async () => {
@@ -123,6 +165,22 @@ export function createBookServer(opts) {
         try { return sendJson(res, 200, { ok: true, text: await act(here, (await body()).steps) }); }
         catch (e) { return sendJson(res, 400, { error: e.message }); }
       }
+      if (['/api/preview', '/api/start', '/api/law'].includes(path)) {
+        if (!keeper || !mine || book === blank) return sendJson(res, 403, { error: 'Only the owner can do this, in the app on their own computer.' });
+        try {
+          if (path === '/api/preview') {
+            const ask = Object.fromEntries(url.searchParams);
+            if (!Object.hasOwn(STARTS, ask.do) || !ask.path) throw new Error('unknown action');
+            return sendJson(res, 200, STARTS[ask.do](ask.path, { book: here }));
+          }
+          if (req.method !== 'POST') return sendJson(res, 405, { error: 'send it with POST' });
+          const job = await body();
+          if (path === '/api/law') return sendJson(res, 200, await writing(book, 'new', [job.title], () => writeLaw(book, job)));
+          if (!Object.hasOwn(STARTS, job.do) || !job.path) throw new Error('unknown action');
+          await writing(book, job.do, [job.path], () => commands[job.do]([job.path], { book: here, write: true }));
+          return sendJson(res, 200, { ok: true });
+        } catch (e) { return sendJson(res, 400, { error: e.code === 'ENOENT' ? `There is nothing at ${tilde(e.path || '')}.` : e.message }); }
+      }
       if (path === '/api/books' || path === '/api/browse') {
         if (!keeper) return sendJson(res, 403, { error: 'Only the owner can do this, in the app on their own computer.' });
         try {
@@ -130,14 +188,14 @@ export function createBookServer(opts) {
           if (req.method === 'POST') {
             const job = await body();
             if (!Object.hasOwn(SHELF, job.do)) throw new Error('unknown action');
-            const done = SHELF[job.do](job);
-            return sendJson(res, 200, { ...library(here), added: job.do === 'add' ? link(shelf(root).find((b) => b.root === done.root)) : undefined });
+            const done = await quiet(() => SHELF[job.do](job));
+            return sendJson(res, 200, { ...library(here), added: ['add', 'create'].includes(job.do) ? link(shelf(root).find((b) => b.root === done.root)) : undefined });
           }
           return sendJson(res, 200, library(here));
         } catch (e) { return sendJson(res, 400, { error: e.message }); }
       }
       if (req.method === 'GET' && (path === '/' || path === '/book.html')) {
-        const html = withServer(await pageOf(book), { owner: mine, ...(keeper ? library(here) : {}) });
+        const html = withServer(book === blank ? renderView(blank, []) : await pageOf(book), { owner: mine, ...(keeper ? library(here) : {}), ...(book === blank ? { first: true, agents: agentNames() } : {}) });
         return send(res, 200, 'text/html; charset=utf-8', html, { 'cache-control': 'no-store' });
       }
       return sendJson(res, 404, { error: 'not found' });
@@ -157,8 +215,9 @@ export function serve(opts) {
   return server;
 }
 
+const stateOf = (root) => (root ? join(root, '.larp') : STATE_DIR);
 function ownerKey(root) {
-  const file = join(root, '.larp', 'owner-key');
+  const file = join(stateOf(root), 'owner-key');
   if (!existsSync(file)) {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, randomBytes(24).toString('hex'), { mode: 0o600 });
@@ -170,12 +229,11 @@ function browse(url) {
   spawn(bin, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
 }
 const codeStamp = () => statSync(BIN).mtimeMs + readdirSync(SRC).reduce((n, f) => Math.max(n, statSync(join(SRC, f)).mtimeMs), 0);
-const runningFile = (root) => join(root, '.larp', 'view.json');
+const runningFile = (root) => join(stateOf(root), 'view.json');
 const alive = (port) => fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) }).then((r) => r.ok).catch(() => false);
 
 export function viewBook(opts) {
-  const root = opts.book ? resolve(opts.book) : findBookRoot();
-  if (!root) throw new Error('Run larp view inside a book, or pass --book <path>.');
+  const root = homeRoot(opts);
   const ownerToken = ownerKey(root);
   const server = createBookServer({ book: root, ownerToken, local: true });
   const announce = () => {
@@ -195,14 +253,13 @@ export function viewBook(opts) {
 
 export async function openApp(opts) {
   const root = homeRoot(opts);
-  if (!root) throw new Error('No book yet. Make one first with larp init <folder> --owner <name>.');
   const running = () => (existsSync(runningFile(root)) ? JSON.parse(readFileSync(runningFile(root), 'utf8')) : null);
   let now = running();
   const up = now && await alive(now.port);
   if (up && now.code !== codeStamp()) { process.kill(now.pid); now = null; }
   if (!up || !now) {
     rmSync(runningFile(root), { force: true });
-    spawn(process.execPath, [BIN, 'view', '--server', '--book', root, ...(opts.port ? ['--port', String(opts.port)] : [])], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
+    spawn(process.execPath, [BIN, 'view', '--server', ...(root ? ['--book', root] : []), ...(opts.port ? ['--port', String(opts.port)] : [])], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
     for (let i = 0; i < 100 && !(now = running()); i++) await new Promise((r) => setTimeout(r, 50));
     if (!now) throw new Error('The app did not start. Run larp view to see why.');
   }
@@ -212,7 +269,7 @@ export async function openApp(opts) {
 
 export async function closeApp(opts) {
   const root = homeRoot(opts);
-  const now = root && existsSync(runningFile(root)) ? JSON.parse(readFileSync(runningFile(root), 'utf8')) : null;
+  const now = existsSync(runningFile(root)) ? JSON.parse(readFileSync(runningFile(root), 'utf8')) : null;
   if (!now || !await alive(now.port)) return console.log('The app is not running.');
   process.kill(now.pid);
   rmSync(runningFile(root), { force: true });

@@ -42,11 +42,11 @@
     </header>
   </template>
 
-  <template x-if="mode === 'books'">
+  <template x-if="mode === 'books' || startTitle">
     <header class="bar">
       <div class="bar-side">
         <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
-        <span class="slash">/</span><span class="focus-title">Books</span>
+        <span class="slash">/</span><span class="focus-title" x-text="startTitle || 'Books'"></span>
       </div>
       <button class="icon-btn outlined" @click="leave()" aria-label="Close (Esc)"><svg class="i" width="16" height="16" viewBox="0 0 24 24" x-icon="'x'"></svg></button>
     </header>
@@ -56,7 +56,7 @@
     <header class="bar">
       <div class="bar-side">
         <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
-        <span class="slash">/</span><span class="focus-title" x-text="'Edit ' + (edAtom ? edAtom.kind : '')"></span>
+        <span class="slash">/</span><span class="focus-title" x-text="edId ? 'Edit ' + (edAtom ? edAtom.kind : '') : 'Write a law'"></span>
       </div>
       <span class="save-state mono" x-text="`${edAtom ? edAtom.status : ''} · ${dirty ? 'unsaved' : 'no changes'}`"></span>
       <button class="icon-btn" @click="closeEdit()" aria-label="Close (Esc)"><svg class="i" width="17" height="17" viewBox="0 0 24 24" x-icon="'x'"></svg></button>
@@ -97,6 +97,7 @@
       </label>
     </template>
     <hr>
+    <button class="m-act" @click="$refs.books.hidePopover(); enter('new')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'plus'"></svg><span>New book</span><span class="mono s10">N</span></button>
     <button class="m-act" @click="$refs.books.hidePopover(); openPicker('book')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'folder-open'"></svg><span>Open a folder…</span><span class="mono s10">O</span></button>
     <button class="m-act" @click="$refs.books.hidePopover(); enter('books')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'settings-2'"></svg><span>Manage books</span></button>
   </div>
@@ -164,7 +165,7 @@
 
   <main class="body" :hidden="mode !== 'library'">
     <nav class="filters" aria-label="Filters">
-      <select class="kind-picker" x-effect="const k = kind; $nextTick(() => { $el.selectedIndex = -1; $el.value = k; })" @change="setKind($event.target.value)" aria-label="What to browse">
+      <select class="kind-picker" x-effect="const k = kind; void ver; $nextTick(() => { $el.selectedIndex = -1; $el.value = k; })" @change="setKind($event.target.value)" aria-label="What to browse">
         <button type="button"><selectedcontent></selectedcontent><svg class="i chev" width="14" height="14" viewBox="0 0 24 24" x-icon="'chevron-down'"></svg></button>
         <template x-for="[k, label] in kinds" :key="k">
           <option :value="k" x-html="kindOption(k)"></option>
@@ -182,8 +183,9 @@
           <p class="empty-line">Laws arrive when you react to an agent’s work. Or start from what you already have.</p>
         </div>
         <div class="actions">
-          <button class="btn primary" @click="copy('larp import <rules file> --write')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'file-input'"></svg>Import a rules file</button>
-          <button class="btn" @click="copy('larp absorb <skill folder> --write')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'sparkles'"></svg>Absorb a skill</button>
+          <button class="btn primary" @click="startFrom('import')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'file-input'"></svg>Import a rules file</button>
+          <button class="btn" @click="startFrom('absorb')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'sparkles'"></svg>Absorb a skill</button>
+          <button class="btn" @click="writeLaw()"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'pen-line'"></svg>Write a law</button>
         </div>
         <p class="note" x-show="note" x-text="note"></p>
       </section>
@@ -346,7 +348,8 @@
         <label class="field-group"><span class="mono">Title</span><input class="field title" x-model="ed.title" required></label>
         <label class="field-group"><span class="mono" x-text="edAtom.kind === 'law' ? 'Rule' : 'Body'"></span><textarea class="field rule-text" x-model="ed.body" required></textarea></label>
         <template x-if="edAtom.kind === 'law'">
-          <div class="edit-pickers">
+          <div class="edit-pickers" :class="{ four: !edId }">
+            <template x-if="!edId"><label class="field-group"><span class="mono">Domain</span><input class="field line" x-model="ed.domain" list="domains" placeholder="motion, words, layout…" autocomplete="off" required><datalist id="domains"><template x-for="d in knownDomains" :key="d"><option :value="d"></option></template></datalist></label></template>
             <label class="field-group"><span class="mono">Strength</span><select class="field select" x-model="ed.force"><template x-for="x in forces" :key="x"><option :value="x" x-text="cap(x)" :selected="ed.force === x"></option></template></select></label>
             <label class="field-group"><span class="mono">Scope</span><select class="field select" x-model="ed.scope"><template x-for="x in edScopes" :key="x"><option :value="x" x-text="cap(scopeLabel(x))" :selected="ed.scope === x"></option></template></select></label>
             <label class="field-group"><span class="mono">Basis</span><select class="field select" x-model="ed.basis"><template x-for="[x, label] in [['taste', 'Your taste'], ['consensus', 'Industry'], ['both', 'Both']]" :key="x"><option :value="x" x-text="label" :selected="ed.basis === x"></option></template></select></label>
@@ -396,6 +399,46 @@
     </main>
   </template>
 
+  <template x-if="mode === 'new'">
+    <main class="page welcome">
+      <button class="icon-btn outlined w-close" x-show="!first" @click="leave()" aria-label="Close (Esc)"><svg class="i" width="16" height="16" viewBox="0 0 24 24" x-icon="'x'"></svg></button>
+      <div class="w-head">
+        <div class="lockup"><svg class="i" width="22" height="22" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
+        <h1>Open your grimoire.</h1>
+        <p>Every agent you work with will read it before it starts, and add to it when you react to its work.</p>
+      </div>
+      <div class="w-choices">
+        <template x-for="[then, icon, title, line, cmd] in [['import', 'file-input', 'Import a rules file', 'Start from the CLAUDE.md, AGENTS.md or .cursorrules you already have. Every rule becomes a draft you approve.', 'larp import'], ['absorb', 'sparkles', 'Absorb a skill', 'Take a skill in as drafts. See where it agrees with you and where it clashes.', 'larp absorb'], ['', 'pen-line', 'Start empty', 'Write your first law by hand, or let your agent capture it the next time you react.', 'larp new law']]" :key="title">
+          <button @click="askBook(then)"><span class="w-icon"><svg class="i" width="18" height="18" viewBox="0 0 24 24" x-icon="icon"></svg></span><span class="txt"><span class="t" x-text="title"></span><span class="s" x-text="line"></span></span><span class="mono desk-only" x-text="cmd"></span><svg class="i" width="16" height="16" viewBox="0 0 24 24" x-icon="'arrow-right'"></svg></button>
+        </template>
+      </div>
+      <span class="mono w-foot">Plain markdown files in a folder you own · works with any agent</span>
+    </main>
+  </template>
+
+  <template x-if="startTitle">
+    <main class="page plan">
+      <template x-if="mode === 'import'"><span class="pl-file mono"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'file-text'"></svg><span x-text="st.path"></span></span></template>
+      <template x-if="mode === 'absorb'">
+        <div class="pl-title">
+          <span class="pl-file mono"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'sparkles'"></svg><span x-text="st.path"></span></span>
+          <h1 x-show="st.plan && st.plan.laws" x-text="st.plan && `${st.plan.laws} ${st.plan.laws === 1 ? 'rule' : 'rules'} in ${st.plan.name}`"></h1>
+          <p x-show="st.plan && st.plan.laws" x-text="`They come in as drafts below your own laws. Yours keep priority until you approve what you take.${st.plan && st.plan.have ? ` ${st.plan.have} you absorbed before ${st.plan.have === 1 ? 'is' : 'are'} left out.` : ''}`"></p>
+        </div>
+      </template>
+      <template x-if="st.plan && !st.plan.laws">
+        <div class="pl-none"><div class="empty-title" x-text="st.plan.have ? 'Your book already has all of it' : 'No rules found here'"></div><p class="empty-line" x-text="st.plan.have ? `All ${st.plan.have} rules in this file are in your book.` : 'larp reads list items and paragraphs. Pick another file that has some.'"></p></div>
+      </template>
+      <div class="pl-body" x-effect="paint($el, st.html)"></div>
+      <p class="note err" x-show="note" x-text="note"></p>
+      <div class="pl-actions" x-show="st.plan || note">
+        <button class="btn primary" x-show="st.plan && st.plan.laws" :disabled="busy" @click="startWith()"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="mode === 'import' ? 'download' : 'sparkles'"></svg><span x-text="startLabel"></span></button>
+        <button class="btn" x-show="!st.plan || !st.plan.laws" @click="startFrom(mode)">Pick another</button>
+        <button class="btn" @click="leave()">Cancel</button>
+      </div>
+    </main>
+  </template>
+
   <div id="book-more" class="menu small" popover x-ref="more" aria-label="Book actions" @click="$event.target.closest('button') && $el.hidePopover()">
     <template x-if="moreBook">
       <div>
@@ -407,6 +450,19 @@
       </div>
     </template>
   </div>
+
+  <dialog class="sheet" x-ref="newbook" aria-labelledby="nb-title" @close="nb.open = false" @click.self="$el.close()">
+    <template x-if="nb.open">
+      <form @submit.prevent="makeBook()">
+        <div class="sh-head"><h2 id="nb-title">New book</h2><button type="button" class="g-x" @click="$refs.newbook.close()" aria-label="Close (Esc)"><svg class="i" width="14" height="14" viewBox="0 0 24 24" x-icon="'x'"></svg></button></div>
+        <label class="field-group"><span class="mono">Whose taste is it?</span><input class="field" x-init="$nextTick(() => $el.focus())" x-model="nb.owner" placeholder="Your name, or your team’s" autocomplete="off" required></label>
+        <label class="field-group"><span class="mono">Where should it live?</span><input class="field path" :value="nbFolder" @input="nb.folder = $event.target.value" placeholder="~/grimoire" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <template x-if="first && agents"><label class="sh-teach"><span class="txt"><span class="t">Let your agents read it</span><span class="s" x-text="`Adds a short note to ${agents} on this computer.`"></span></span><input class="toggle" type="checkbox" role="switch" x-model="nb.teach"></label></template>
+        <p class="note err" x-show="note" x-text="note"></p>
+        <div class="sh-actions"><button class="btn primary" :disabled="nb.busy || !nb.owner.trim()" x-text="nb.busy ? 'Making it…' : 'Make the book'"></button></div>
+      </form>
+    </template>
+  </dialog>
 
   <dialog class="palette finder" x-ref="picker" :aria-label="picks[pk.for].title" @close="pk.open = false" @click.self="$el.close()">
     <template x-if="pk.open">

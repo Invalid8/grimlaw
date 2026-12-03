@@ -79,7 +79,7 @@ larp link <id> related <id> # also: unlink, supersede <old> <new>; pairs are mir
 larp distill [--write]     # group cases that say the same thing; find their law or draft one
 larp distill --all         # find laws that say the same thing
 
-larp view                  # open your grimoire in the browser: browse it, see how laws connect, preview a brief, approve drafts
+larp view                  # open your grimoire in the browser (with no book yet, it makes one with you): browse it, see how laws connect, preview a brief, approve drafts
 larp index                 # tag atoms, link cases to laws, rebuild views/ (INDEX.md, laws.md, graph.json)
 larp check                 # broken links, duplicates, contradictions, project facts leaking into universal laws
 larp eval                  # search recall against your exam

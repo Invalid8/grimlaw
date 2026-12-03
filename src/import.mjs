@@ -24,8 +24,10 @@ const quotesIn = (s) => [...s.matchAll(/"([^"\n]{2,})"|“([^”\n]{2,})”/g)].
 // Split a markdown rules file into items. Headings become domains; list items and standalone
 // paragraphs become laws; a bold lead ("**Title.** body") or the first sentence becomes the title.
 // Dated parentheticals that quote someone become cases.
-export function importRules(path, { domain: fixedDomain } = {}) {
-  const src = readFileSync(path, 'utf8').replace(/\r\n/g, '\n').replace(/```[\s\S]*?```/g, '');
+export const readText = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+export const importRules = (path, opts) => rulesIn(readText(path), opts);
+export function rulesIn(text, { domain: fixedDomain } = {}) {
+  const src = text.replace(/<!-- larp:start[\s\S]*?<!-- larp:end -->/, '').replace(/```[\s\S]*?```/g, '');
   const items = [];
   let domain = fixedDomain || 'general', cur = null;
   const flush = () => { if (cur && cur.text.trim()) items.push(cur); cur = null; };

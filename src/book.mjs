@@ -13,6 +13,7 @@ export const KIND_DIR = { law: 'laws', case: 'cases', lens: 'lenses', knowledge:
 const CONFIG_HOME = process.env.XDG_CONFIG_HOME || (process.platform === 'win32' ? process.env.APPDATA || join(homedir(), 'AppData', 'Roaming') : join(homedir(), '.config'));
 const DATA_HOME = process.env.XDG_DATA_HOME || (process.platform === 'win32' ? process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local') : join(homedir(), '.local', 'share'));
 const REGISTRY = join(CONFIG_HOME, 'larp', 'books.json');
+export const STATE_DIR = join(DATA_HOME, 'larp');
 export const PACKS_DIR = join(DATA_HOME, 'larp', 'packs');
 
 export function readRegistry() {

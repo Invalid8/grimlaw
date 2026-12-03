@@ -101,7 +101,7 @@ export function disconnect() {
 
 const FIRST = `# Setting up larp for someone
 
-larp keeps how a person judges work (their rules, and the moments behind them) in a book any agent can read. There is no book on this machine yet. Do this for them; they should not have to type a command.
+larp keeps how a person judges work (their rules, and the moments behind them) in a book any agent can read. There is no book on this machine yet. Do this for them; they should not have to type a command. If they would rather click, run \`larp open\`: it walks them through the same steps in the browser.
 
 1. Ask what name to use and where to keep the book (suggest \`~/grimoire\`).
 2. Run \`larp init <folder> --owner "<name>"\`. If \`larp\` is not installed, use \`npm i -g @larp/cli\` first.

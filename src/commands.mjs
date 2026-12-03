@@ -1,11 +1,10 @@
-import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, readdirSync, statSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAtom, parseHeader, KINDS, LINK_TYPES, FORCES, BASES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
 import { composeBrief, badge, firstSentence } from './brief.mjs';
-import { importRules } from './import.mjs';
-import { addBook, readBook, removeBook, updateBooks } from './shelf.mjs';
+import { importRules, readText, rulesIn } from './import.mjs';
+import { addBook, expand, readBook, removeBook, updateBooks } from './shelf.mjs';
 import { renderView } from './view.mjs';
 import { sync as syncBook, isRepo, remoteOf } from './sync.mjs';
 import { hostname } from 'node:os';
@@ -140,6 +139,42 @@ async function reviewInteractive(home, drafts, byId) {
     }
   }
   finish(`Reviewed ${drafts.length}: ${done} decided. Run larp index to update the views.`);
+}
+
+const notIn = (atoms) => { const have = new Set(atoms.filter((a) => a.kind === 'law').map((a) => `${a.title}\n${a.body.trim()}`)); return (l) => !have.has(`${l.title}\n${l.body.trim()}`); };
+
+export function planImport(file, opts) {
+  const { home, atoms, byId } = homeOnly(opts);
+  const all = importRules(expand(file), { domain: opts.domain }).laws, laws = all.filter(notIn(atoms));
+  return { home, byId, laws, cases: laws.flatMap((l) => l.cases), have: all.length - laws.length };
+}
+
+export function planAbsorb(target, opts) {
+  const { home, atoms, byId, C } = homeOnly(opts);
+  const root = expand(target);
+  const files = statSync(root).isDirectory()
+    ? (function walk(d) { return readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (n.startsWith('.') || n === 'node_modules' ? [] : walk(p)) : /\.mdx?$/i.test(n) && !/^(license|changelog|readme)/i.test(n) ? [p] : []; }); })(root)
+    : [root];
+  const skillFile = files.find((f) => /SKILL\.md$/i.test(f)) || files[0];
+  if (!skillFile) throw new Error(`no markdown found in ${target}`);
+  const head = readText(skillFile).match(/^---\n([\s\S]*?)\n---/);
+  let meta = {};
+  if (head) { try { meta = parseHeader(head[1]); } catch { meta = Object.fromEntries(head[1].split('\n').map((l) => l.match(/^(\w+):\s*(.*)$/)).filter(Boolean).map((m) => [m[1], m[2]])); } }
+  const name = String(meta.name || (statSync(root).isDirectory() ? root : dirname(root)).split(/[\\/]/).pop());
+  const domain = opts.domain || slugify(name);
+  const found = [];
+  for (const f of files) for (const l of rulesIn(readText(f).replace(/^---\n[\s\S]*?\n---\n/, ''), { domain }).laws) found.push({ ...l, file: f });
+  const all = found.length, fresh = found.filter(notIn(atoms));
+  const own = atoms.filter((a) => a.kind === 'law' && !a.keywords.includes('absorbed') && a.status !== 'retired');
+  const vec = vectors([...fresh.map((l) => ({ title: l.title, body: l.body })), ...own], (x) => `${x.title}. ${x.title}. ${x.body.replace(/\([^()]*\)/g, ' ')}`, C);
+  const fv = vec.slice(0, fresh.length), ov = vec.slice(fresh.length);
+  const opposite = (a, b) => (a === 'never') !== (b === 'never') && [a, b].some((x) => x === 'never') && [a, b].some((x) => x === 'always' || x === 'default');
+  const report = fresh.map((l, i) => {
+    let best = null;
+    own.forEach((o, k) => { const sim = cosine(fv[i], ov[k]); if (sim >= .3 && (!best || sim > best.sim)) best = { o, sim }; });
+    return { l, best, clash: best && opposite(l.force, best.o.force) };
+  });
+  return { home, byId, files, name, meta, domain, found: fresh, report, have: all - fresh.length };
 }
 
 export const commands = {
@@ -468,11 +503,10 @@ export const commands = {
   import(args, opts) {
     const [file] = args;
     if (!file) throw new Error('usage: larp import <rules.md> [--domain d] [--write] [--approve]   (CLAUDE.md, AGENTS.md, .cursorrules or any markdown list of rules)');
-    const { home, byId } = homeOnly(opts);
-    const { laws, cases } = importRules(resolve(file), { domain: opts.domain });
+    const { home, byId, laws, cases, have } = planImport(file, opts);
     const byDomain = {};
     for (const l of laws) byDomain[l.domain] = (byDomain[l.domain] || 0) + 1;
-    console.log(`${laws.length} laws and ${cases.length} cases found in ${file}`);
+    console.log(`${laws.length} laws and ${cases.length} cases found in ${file}${have ? `, and ${have} more that are already in your book` : ''}`);
     for (const [d, n] of Object.entries(byDomain)) console.log(`  ${d.padEnd(28)} ${n}`);
     if (opts.write === undefined) return console.log('\nNothing written. Run again with --write to add them as drafts (--approve if these are your own rules and you have read them).');
     const used = new Set(byId.keys());
@@ -500,34 +534,8 @@ export const commands = {
   absorb(args, opts) {
     const [target] = args;
     if (!target) throw new Error('usage: larp absorb <SKILL.md | skill folder> [--domain d] [--write]   (turn a skill into draft laws in your book)');
-    const { home, atoms, byId, C } = homeOnly(opts);
-    const root = resolve(target);
-    const files = statSync(root).isDirectory()
-      ? (function walk(d) { return readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (n.startsWith('.') || n === 'node_modules' ? [] : walk(p)) : /\.mdx?$/i.test(n) && !/^(license|changelog|readme)/i.test(n) ? [p] : []; }); })(root)
-      : [root];
-    const skillFile = files.find((f) => /SKILL\.md$/i.test(f)) || files[0];
-    if (!skillFile) throw new Error(`no markdown found in ${target}`);
-    const head = readFileSync(skillFile, 'utf8').match(/^---\n([\s\S]*?)\n---/);
-    let meta = {};
-    if (head) { try { meta = parseHeader(head[1]); } catch { meta = Object.fromEntries(head[1].split('\n').map((l) => l.match(/^(\w+):\s*(.*)$/)).filter(Boolean).map((m) => [m[1], m[2]])); } }
-    const name = String(meta.name || (statSync(root).isDirectory() ? root : dirname(root)).split(/[\\/]/).pop());
-    const domain = opts.domain || slugify(name);
-    const found = [];
-    for (const f of files) {
-      const tmp = join(mkdtempSync(join(tmpdir(), 'larp-absorb-')), 'body.md');
-      writeFileSync(tmp, readFileSync(f, 'utf8').replace(/^---\n[\s\S]*?\n---\n/, ''));
-      for (const l of importRules(tmp, { domain }).laws) found.push({ ...l, file: f });
-    }
-    const own = atoms.filter((a) => a.kind === 'law' && !a.keywords.includes('absorbed') && a.status !== 'retired');
-    const vec = vectors([...found.map((l) => ({ title: l.title, body: l.body })), ...own], (x) => `${x.title}. ${x.title}. ${x.body.replace(/\([^()]*\)/g, ' ')}`, C);
-    const fv = vec.slice(0, found.length), ov = vec.slice(found.length);
-    const opposite = (a, b) => (a === 'never') !== (b === 'never') && [a, b].some((x) => x === 'never') && [a, b].some((x) => x === 'always' || x === 'default');
-    const report = found.map((l, i) => {
-      let best = null;
-      own.forEach((o, k) => { const sim = cosine(fv[i], ov[k]); if (sim >= .3 && (!best || sim > best.sim)) best = { o, sim }; });
-      return { l, best, clash: best && opposite(l.force, best.o.force) };
-    });
-    console.log(`Skill "${name}": ${found.length} rules in ${files.length} file${files.length > 1 ? 's' : ''}${meta.description ? `\n${String(meta.description).slice(0, 220)}` : ''}`);
+    const { home, byId, files, name, meta, domain, found, report, have } = planAbsorb(target, opts);
+    console.log(`Skill "${name}": ${found.length} rules in ${files.length} file${files.length > 1 ? 's' : ''}${have ? `, ${have} more already in your book` : ''}${meta.description ? `\n${String(meta.description).slice(0, 220)}` : ''}`);
     const overlaps = report.filter((r) => r.best);
     if (overlaps.length) {
       console.log(`\n${overlaps.length} already touch laws in your book:`);
@@ -571,7 +579,7 @@ export const commands = {
   },
 
   init(args, opts) {
-    const dir = resolve(args[0] || '.');
+    const dir = expand(args[0] || '.');
     if (existsSync(join(dir, 'larp.json'))) throw new Error(`${dir} is already a book`);
     mkdirSync(dir, { recursive: true });
     for (const name of readdirSync(join(TEMPLATES, 'book'))) cpSync(join(TEMPLATES, 'book', name), join(dir, name.replace(/^git/, '.git')), { recursive: true });

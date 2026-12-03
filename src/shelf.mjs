@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { PACKS_DIR, ROLES, findBookRoot, openBook, readRegistry, slugify, writeRegistry } from './book.mjs';
@@ -88,8 +88,14 @@ const list = (dir) => { try { return readdirSync(dir, { withFileTypes: true }); 
 const folders = (dir) => list(dir).filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== 'node_modules').map((d) => join(dir, d.name));
 const nearby = () => { const top = folders(HOME); return [HOME, ...top, ...top.flatMap(folders)]; };
 
+const RULES = ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md', '.cursorrules', '.windsurfrules', 'copilot-instructions.md'];
+const isFile = (p) => existsSync(p) && statSync(p).isFile();
+const isSkill = (p) => existsSync(join(p, 'SKILL.md'));
+const agentHomes = ['.claude', '.codex', '.gemini', '.copilot', '.agents', join('.config', 'opencode')].map((d) => join(HOME, d));
 const FINDERS = {
   book: { is: isBook, found: () => nearby().filter(isBook) },
+  rules: { is: (p) => /(\.mdc?|\.txt|rules)$/i.test(p) && isFile(p), found: () => [...agentHomes, ...nearby()].filter((d) => !isBook(d)).flatMap((d) => RULES.map((n) => join(d, n))).filter(isFile) },
+  skill: { is: (p) => isSkill(p) || (/SKILL\.md$/i.test(p) && isFile(p)), found: () => [...agentHomes, ...nearby().map((d) => join(d, '.claude'))].flatMap((d) => folders(join(d, 'skills'))).filter(isSkill) },
 };
 
 // What the app shows when you pick something from this computer: what larp already found, and the folder you are typing.
@@ -97,7 +103,7 @@ export function browse(kind, typed) {
   const finder = FINDERS[kind];
   if (!finder) throw new Error('unknown kind');
   const path = typed.trim();
-  if (!path) return { found: finder.found().map((p) => ({ path: tilde(p), pick: true })), entries: [] };
+  if (!path) return { found: [...new Set(finder.found())].map((p) => ({ path: tilde(p), pick: true })), entries: [] };
   const full = expand(path), dir = /[\\/]$/.test(path) || path === '~' ? full : dirname(full), part = dir === full ? '' : full.slice(dir.length).replace(/^[\\/]/, '').toLowerCase();
   const entries = list(dir).filter((d) => (part.startsWith('.') || !d.name.startsWith('.') || finder.is(join(dir, d.name))) && d.name.toLowerCase().startsWith(part))
     .map((d) => ({ path: tilde(join(dir, d.name)), folder: d.isDirectory(), pick: finder.is(join(dir, d.name)) }))

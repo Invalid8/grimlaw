@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -140,5 +140,39 @@ test('the app lists your books, switches between them, and only its owner can', 
     assert.equal((await get('/api/browse?for=book&path=', {})).status, 403);
     assert.equal((await get('/b/mine/', {})).status, 404);
     assert.doesNotMatch(await (await get('/', {})).text(), /"books":/);
+  } finally { child.kill(); }
+});
+
+test('with no book yet the app makes one, then previews and imports a rules file', async () => {
+  const at = join(home, 'first'), here = { ...env, HOME: at, USERPROFILE: at, XDG_CONFIG_HOME: join(at, 'config'), XDG_DATA_HOME: join(at, 'data') };
+  mkdirSync(at);
+  const rules = join(at, 'CLAUDE.md');
+  writeFileSync(rules, '# Motion\r\n\r\n- **Never bounce.** Ease out. (Orbit, 2 Nov 2026: "too springy")\r\n- Always answer a press at once.\r\n\r\n<!-- larp:start -->\r\n- Run larp brief first.\r\n<!-- larp:end -->\r\n');
+  const child = spawn('node', [BIN, 'view', '--server', '--port', '0'], { cwd: at, env: here, stdio: 'ignore' });
+  try {
+    const running = join(at, 'data', 'larp', 'view.json');
+    for (let i = 0; i < 200 && !existsSync(running); i++) await new Promise((r) => setTimeout(r, 50));
+    const base = `http://127.0.0.1:${JSON.parse(readFileSync(running, 'utf8')).port}`;
+    const cookie = `larp_owner=${readFileSync(join(at, 'data', 'larp', 'owner-key'), 'utf8')}`;
+    const get = (path) => fetch(base + path, { headers: { cookie }, redirect: 'manual' });
+    const send = (path, job, headers = { cookie }) => fetch(base + path, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(job) });
+
+    assert.match(await (await get('/')).text(), /"first":true/);
+    assert.equal((await send('/api/books', { do: 'create', owner: 'Ada', folder: at })).status, 400);
+    const { added } = await (await send('/api/books', { do: 'create', owner: 'Ada', folder: join(at, 'grimoire') })).json();
+    assert.equal(added, '/b/grimoire/');
+    assert.equal((await get('/')).headers.get('location'), added);
+
+    const preview = `${added}api/preview?${new URLSearchParams({ do: 'import', path: rules })}`;
+    assert.deepEqual(await (await get(preview)).json(), { laws: 2, cases: 1, have: 0, forces: [{ name: 'never', n: 1 }, { name: 'always', n: 1 }], domains: [{ name: 'motion', n: 2 }] });
+    assert.equal((await send(`${added}api/start`, { do: 'import', path: rules }, {})).status, 404);
+    assert.equal((await send(`${added}api/start`, { do: 'import', path: rules })).status, 200);
+    const again = await (await get(preview)).json();
+    assert.deepEqual([again.laws, again.have], [0, 2]);
+
+    const law = await (await send(`${added}api/law`, { title: 'Sheets come from their edge', body: 'They slide in.', domain: 'Motion', force: 'always', scope: 'universal', basis: 'taste' })).json();
+    assert.deepEqual([law.id, law.status, law.force], ['motion.sheets-come-from-their-edge', 'approved', 'always']);
+    assert.equal((await send(`${added}api/law`, { title: 'Sheets come from their edge', body: 'Again.', domain: 'motion' })).status, 400);
+    assert.equal((await get(`${added}api/preview?do=import&path=${encodeURIComponent(join(at, 'gone.md'))}`)).status, 400);
   } finally { child.kill(); }
 });
