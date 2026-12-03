@@ -68,7 +68,7 @@ Before it starts, an agent runs `larp brief "<the task>"` and gets:
 - **What the book does not know**: when your book has little for this task, it says so, and tells the agent to ask you for a reference before it designs instead of guessing a style.
 - **Questions to check** before it shows you anything, and **your closest moments** in your own words, including something you praised, so it sees what won and not only what was rejected.
 
-Before it shows you the work, it runs `larp look <page>`: screenshots at phone and desktop sizes, in light and dark, taken with the Chrome or Edge already on your computer. An agent that can't see its work says so instead of handing it over.
+Before it shows you the work, it runs `larp look`: screenshots of every screen at phone and desktop sizes, in light and dark, taken with the Chrome or Edge already on your computer. Screens behind clicks get their own address, and test data fills them for the look only. An agent that can't see its work says so instead of handing it over.
 
 When you react, it saves your words. When they don't say why ("great work"), it asks you one short question and adds your answer. When you point it to an app or a screenshot you like, it saves that as a reference, so the next agent starts from it. That is how a book learns what a whole piece should look like, not only its details.
 
@@ -83,7 +83,7 @@ larp show <id>
 
 larp capture --said "feels too fady" --shown "crossfade between steps" --verdict reject --law motion.fluid-over-fady "Onboarding buttons"
 larp capture --add <case> --said "…"   # add the answer to "what did you like?" to the same case
-larp look index.html       # phone and desktop screenshots, light and dark, before showing the work
+larp look index.html index.html#/group/trip --storage test.json   # every screen, phone and desktop, light and dark, filled with test data for the look only
 larp new law --domain motion --force always --scope universal --basis taste "Fluid over fady"
 
 larp import CLAUDE.md --write   # start from an existing rules file
