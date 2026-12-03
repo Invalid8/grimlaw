@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { handle, run } from './mcp.mjs';
 import { commands, planAbsorb, planImport } from './commands.mjs';
 import { agentNames, connect } from './agents.mjs';
-import { findBookRoot, FORCES, loadAtoms, openBook, parseAtom, serialise, slugify, STATE_DIR, walk } from './book.mjs';
+import { findBookRoot, FORCES, loadAtoms, openBook, parseAtom, same, serialise, slugify, STATE_DIR, walk } from './book.mjs';
 import { addBook, bookTitle, browse as browseFiles, expand, homeRoot, orderBooks, readBook, removeBook, setRole, shelf, tilde, updateBooks } from './shelf.mjs';
 import { bookData, renderView, withServer } from './view.mjs';
 import { withSync } from './sync.mjs';
@@ -92,19 +92,19 @@ export function createBookServer(opts) {
     return bookData(book, [{ ...parseAtom(path), book }]).atoms[0];
   }
 
-  const link = (b) => (b.root === root ? '/' : `/b/${b.id}/`);
+  const link = (b) => (same(b.root, root) ? '/' : `/b/${b.id}/`);
   function library(here) {
     const books = shelf(root), titles = new Map();
     for (const b of books) titles.set(b, [...titles.values()].includes(bookTitle(b)) ? b.name : bookTitle(b));
     const laws = (b) => contents(b).atoms.filter((a) => a.kind === 'law' && a.status === 'approved' && !a.links.superseded_by.length).length;
     return {
       here: books.find((b) => b.root === here)?.id,
-      books: books.map((b) => ({ id: b.id, title: titles.get(b), role: b.role, read: b.read, source: b.source, path: tilde(b.root), href: link(b), home: b.root === root, laws: laws(b), cases: contents(b).atoms.filter((a) => a.kind === 'case' && a.status !== 'retired').length })),
+      books: books.map((b) => ({ id: b.id, title: titles.get(b), role: b.role, read: b.read, source: b.source, path: tilde(b.root), href: link(b), home: same(b.root, root), laws: laws(b), cases: contents(b).atoms.filter((a) => a.kind === 'case' && a.status !== 'retired').length })),
       also: books.filter((b) => b.read && b.root !== here).map((b) => ({ name: b.name, title: titles.get(b), role: b.role, href: link(b), config: b.config, nerves: b.nerves, atoms: contents(b).atoms })),
     };
   }
   const rootOf = (id) => { const b = shelf(root).find((x) => x.id === id); if (!b) throw new Error('that book is not on your list any more'); return b.root; };
-  const ownedByOther = (from) => { const path = expand(from); return !shelf().some((b) => b.root === path) && existsSync(join(path, 'larp.json')) && openBook(path).config.owner !== (root && openBook(root).config.owner); };
+  const ownedByOther = (from) => { const path = expand(from); return !shelf().some((b) => same(b.root, path)) && existsSync(join(path, 'larp.json')) && openBook(path).config.owner !== (root && openBook(root).config.owner); };
   const SHELF = {
     create,
     add: ({ from, as }) => addBook(from, as || (ownedByOther(from) ? 'team' : undefined)),
@@ -151,7 +151,7 @@ export function createBookServer(opts) {
       const [, id, path] = url.pathname.match(/^\/b\/([\w-]+)(\/.*)$/) || [null, '', url.pathname];
       const first = !root && keeper && shelf().find((b) => b.role === 'personal');
       if (!id && path === '/' && first) return send(res, 303, 'text/plain', '', { location: link(first) });
-      const book = id ? keeper && shelf(root).find((b) => b.id === id) : root ? shelf(root).find((b) => b.root === root) : blank;
+      const book = id ? keeper && shelf(root).find((b) => b.id === id) : root ? shelf(root).find((b) => same(b.root, root)) : blank;
       if (!book) return sendJson(res, 404, { error: 'not found' });
       const here = book.root, mine = owner && !book.source;
       const body = async () => {
@@ -189,7 +189,7 @@ export function createBookServer(opts) {
             const job = await body();
             if (!Object.hasOwn(SHELF, job.do)) throw new Error('unknown action');
             const done = await quiet(() => SHELF[job.do](job));
-            return sendJson(res, 200, { ...library(here), added: ['add', 'create'].includes(job.do) ? link(shelf(root).find((b) => b.root === done.root)) : undefined });
+            return sendJson(res, 200, { ...library(here), added: ['add', 'create'].includes(job.do) ? link(shelf(root).find((b) => same(b.root, done.root))) : undefined });
           }
           return sendJson(res, 200, library(here));
         } catch (e) { return sendJson(res, 400, { error: e.message }); }

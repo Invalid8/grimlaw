@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
-import { PACKS_DIR, ROLES, findBookRoot, openBook, readRegistry, slugify, writeRegistry } from './book.mjs';
+import { PACKS_DIR, ROLES, findBookRoot, openBook, readRegistry, same, slugify, writeRegistry } from './book.mjs';
 
 const HOME = homedir();
 export const expand = (p) => resolve(p.trim().replace(/^~(?=$|[\\/])/, HOME));
@@ -17,7 +17,7 @@ export const bookTitle = (book) => (book.role === 'personal' && book.config.owne
 // Every book on this machine's list, plus the one the app was opened on, in reading order.
 export function shelf(root) {
   const listed = readRegistry().books.map((b) => ({ ...b, path: resolve(b.path) })).filter((b) => isBook(b.path));
-  if (root && !listed.some((b) => b.path === root)) listed.unshift({ path: root, as: 'personal' });
+  if (root && !listed.some((b) => same(b.path, root))) listed.unshift({ path: root, as: 'personal' });
   const books = listed.map((b) => ({ ...openBook(b.path, b.as), source: b.source || '', read: !b.off }));
   books.sort((a, b) => ROLES[b.role] - ROLES[a.role]);
   for (const b of books) b.id = slugify(b.name) || 'book';
@@ -34,7 +34,7 @@ function change(fn) {
 }
 const named = (name) => {
   const root = expand(name || '.');
-  const hit = readRegistry().books.find((b) => resolve(b.path) === root) || shelf().find((b) => b.name === name || b.id === name || b.source === name);
+  const hit = readRegistry().books.find((b) => same(b.path, root)) || shelf().find((b) => b.name === name || b.id === name || b.source === name);
   if (!hit) throw new Error(`${name} is not on your list of books`);
   return resolve(hit.path || hit.root);
 };
@@ -57,8 +57,8 @@ export function addBook(from, as) {
   if (!GIT_URL.test(where)) {
     const root = expand(where);
     if (!isBook(root)) throw new Error(`${tilde(root)} is not a larp book (it has no larp.json)`);
-    const role = as || readRegistry().books.find((b) => resolve(b.path) === root)?.as || 'personal';
-    change((books) => books.filter((b) => resolve(b.path) !== root).concat({ path: root, as: role }));
+    const role = as || readRegistry().books.find((b) => same(b.path, root))?.as || 'personal';
+    change((books) => books.filter((b) => !same(b.path, root)).concat({ path: root, as: role }));
     return { root, as: role };
   }
   const source = where.replace(/^github:/, 'https://github.com/').replace(/^gitlab:/, 'https://gitlab.com/');
@@ -66,20 +66,20 @@ export function addBook(from, as) {
   mkdirSync(PACKS_DIR, { recursive: true });
   git(where, existsSync(root) ? ['-C', root, 'pull', '--ff-only', '-q'] : ['clone', '--depth', '1', '-q', source, root]);
   if (!isBook(root)) throw new Error(`${source} has no larp.json at its root, so it isn't a larp book`);
-  change((books) => books.filter((b) => resolve(b.path) !== root).concat({ path: root, as: as || 'pack', source }));
+  change((books) => books.filter((b) => !same(b.path, root)).concat({ path: root, as: as || 'pack', source }));
   return { root, as: as || 'pack', source };
 }
-export function removeBook(name) { const root = named(name); change((books) => books.filter((b) => resolve(b.path) !== root)); return root; }
+export function removeBook(name) { const root = named(name); change((books) => books.filter((b) => !same(b.path, root))); return root; }
 export function readBook(name, on) {
   const root = named(name);
-  change((books) => books.map((b) => (resolve(b.path) === root ? { ...b, off: on ? undefined : true } : b)));
+  change((books) => books.map((b) => (same(b.path, root) ? { ...b, off: on ? undefined : true } : b)));
   return root;
 }
-export function setRole(name, as) { const root = named(name); roleOf(as); change((books) => books.map((b) => (resolve(b.path) === root ? { ...b, as } : b))); }
-export function orderBooks(roots) { change((books) => [...books].sort((a, b) => roots.indexOf(resolve(a.path)) - roots.indexOf(resolve(b.path)))); }
+export function setRole(name, as) { const root = named(name); roleOf(as); change((books) => books.map((b) => (same(b.path, root) ? { ...b, as } : b))); }
+export function orderBooks(roots) { change((books) => [...books].sort((a, b) => roots.findIndex((r) => same(r, a.path)) - roots.findIndex((r) => same(r, b.path)))); }
 export function updateBooks(name) {
   const root = name && named(name);
-  const fromGit = readRegistry().books.filter((b) => b.source && (!root || resolve(b.path) === root));
+  const fromGit = readRegistry().books.filter((b) => b.source && (!root || same(b.path, root)));
   for (const b of fromGit) git(b.source, ['-C', b.path, 'pull', '--ff-only', '-q']);
   return fromGit;
 }

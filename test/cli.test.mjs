@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -99,4 +99,14 @@ test('index writes a browse page with the book embedded', () => {
   assert.match(html, /"id":"motion\.fluid-over-fady"/);
   assert.doesNotMatch(html, /<script[^>]+src=|<link[^>]+href="?https?:|url\(https?:/);
   assert.match(html, /font\/woff2;base64/);
+});
+
+test('a book reached through a linked folder is still one book', () => {
+  const linked = join(home, 'linked');
+  symlinkSync(ada, linked, 'junction');
+  const own = (cwd, ...args) => larp(cwd, ...args).match(/^ada \(personal\)/gm);
+  assert.equal(own(linked, 'stats').length, 1);
+  larp(home, 'books', 'add', linked);
+  assert.equal(larp(home, 'books').match(/^personal/gm).length, 1);
+  assert.equal(own(home, 'stats').length, 1);
 });

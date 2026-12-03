@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
+import { realpathSync, readFileSync, writeFileSync, readdirSync, statSync, existsSync, mkdirSync } from 'node:fs';
 import { basename, join, dirname, resolve, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { ROLES } from './book-roles.mjs';
@@ -23,6 +23,9 @@ export function writeRegistry(reg) {
   mkdirSync(dirname(REGISTRY), { recursive: true });
   writeFileSync(REGISTRY, JSON.stringify(reg, null, 2) + '\n');
 }
+// The same folder can be reached by more than one path: through a link, or a short name on Windows.
+const real = (p) => { try { return realpathSync.native(p); } catch { return resolve(p); } };
+export const same = (a, b) => !!a && !!b && (resolve(a) === resolve(b) || real(a) === real(b));
 export const registryPath = () => REGISTRY;
 
 export function findBookRoot(from = process.cwd()) {
@@ -50,8 +53,8 @@ export function resolveBooks({ book, stack } = {}) {
   const here = only || findBookRoot();
   const reg = readRegistry().books.filter((b) => existsSync(join(b.path, 'larp.json')));
   const list = [];
-  if (here) list.push(openBook(here, reg.find((b) => resolve(b.path) === here)?.as || 'personal'));
-  for (const b of reg) if (!b.off && !list.some((x) => x.root === resolve(b.path))) list.push(openBook(resolve(b.path), b.as));
+  if (here) list.push(openBook(here, reg.find((b) => same(b.path, here))?.as || 'personal'));
+  for (const b of reg) if (!b.off && !list.some((x) => same(x.root, b.path))) list.push(openBook(resolve(b.path), b.as));
   list.sort((a, b) => (a.root === here ? -1 : b.root === here ? 1 : ROLES[b.role] - ROLES[a.role]));
   return list;
 }

@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { findBookRoot, openBook, resolveBooks } from './book.mjs';
+import { findBookRoot, openBook, resolveBooks, same } from './book.mjs';
 import { setHook } from './hooks.mjs';
 import { addBook, shelf } from './shelf.mjs';
 
@@ -84,7 +84,7 @@ export const agentNames = () => known().map((a) => a.name);
 
 export function connect(opts = {}) {
   const book = bookFor(opts), agents = known();
-  if (!shelf().some((b) => b.root === book.root)) addBook(book.root, book.role);
+  if (!shelf().some((b) => same(b.root, book.root))) addBook(book.root, book.role);
   if (!agents.length) return console.log(`No agents found on this machine. Any agent that can run a command can still use the book: tell it to run \`larp guide --book "${book.root}"\`.`);
   for (const agent of agents) {
     const taught = teach(agent, book);
