@@ -12,7 +12,7 @@ You only need a shell and Node 18 or later: `npx @larp/cli <command>`, or `larp 
 |---|---|
 | "open my book", "show me the graph", "let me go through the drafts" | `larp open` (it opens the app in their browser; Review, Graph and Brief are inside) |
 | "what's waiting for me?" | `larp review --list`, then tell them in plain words |
-| "what do I think about X?", "have I said anything about X?" | `larp find <words>`, then `larp show <id>` |
+| "what do I think about X?", "have I said anything about X?" | `larp find --kind law <words>`, then `larp show <id>`; answer from the laws, and use a case only as the story behind one |
 | "why is that a rule?" | `larp show <id>` and quote the moment it came from |
 | "make this a rule", "from now on…", "never do that again" | capture their words, then draft or link the law (below) |
 | "yes, keep it" / "drop that one" | `larp approve <id>` / `larp retire <id> --reason "…"` |

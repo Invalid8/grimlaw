@@ -6,6 +6,8 @@ export const badge = (a) => a.kind !== 'law' ? '' : `[${BADGE[a.force] || '?'}${
 export const firstSentence = (s) => { const t = s.replace(/^#+ .*$/gm, '').replace(/\s+/g, ' ').trim(); return (t.match(/^.{20,240}?[.!?](\s|$)/)?.[0] || t.slice(0, 200)).trim(); };
 const said = (c) => { const q = c.body.match(/^>\s*(\S.*)$/m)?.[1].replace(/^["“]|["”]$/g, '').trim() || ''; return q.length > 160 ? q.slice(0, q.lastIndexOf(' ', 160)) + '…' : q; };
 
+const moment = (c) => [c.keywords.includes('reject') ? 'rejected' : c.keywords.includes('praise') ? 'praised' : '', (c.projects || [])[0]].filter(Boolean).join(', ');
+
 export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const t = ` ${task.toLowerCase()} `;
   const allMedia = Object.assign({}, ...books.map((b) => b.config.media || {}));
@@ -35,7 +37,7 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const add = (title, list, render) => { if (list.length) out.push(`## ${title}`, '', ...list.map(render), ''); };
   add('Laws', brief.law, full);
   add('Lenses (run these before you show anything)', brief.lens, full);
-  add('Closest cases', brief.case, (a) => `- ${a.title} (${a.ref})${said(a) ? `: “${said(a)}”` : ''}`);
+  add('Closest cases (one moment each, about one screen; the laws above are the rules)', brief.case, (a) => `- ${a.title} (${a.ref})${said(a) ? `: ${moment(a) ? `${moment(a)}: ` : ''}“${said(a)}”` : ''}`);
   add('Research', brief.knowledge, full);
   add('References', brief.reference, (a) => `- ${a.title} (${a.ref})`);
   let text = out.join('\n');

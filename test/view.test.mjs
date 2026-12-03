@@ -103,7 +103,7 @@ test('the Brief page gives word for word what larp brief gives an agent', async 
     assert.equal(`${app.briefOf(task).text}\n`, larp(copy, 'brief', '--book', copy, task));
   }
   const { text } = app.briefOf('a sheet that bounces in');
-  assert.match(text, /Sheet bounce \(case\.[^)]+\): “this bounce is too much”/);
+  assert.match(text, /Sheet bounce \(case\.[^)]+\): (rejected: )?“this bounce is too much”/);
   assert.match(text, /Sheets never bounce.*draft, not approved yet/);
   assert.doesNotMatch(text, /: ##/);
 });
