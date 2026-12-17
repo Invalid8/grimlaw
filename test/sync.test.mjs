@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdtempSync, readFileSync, writeFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -34,6 +35,23 @@ test('a book syncs between two machines through a private remote', () => {
   const caseFile = readdirSync(join(pc, 'atoms', 'cases'))[0];
   assert.match(readFileSync(join(pc, 'atoms', 'cases', caseFile), 'utf8'), /by: vps/);
   assert.ok(!git(pc, 'ls-files').includes('views/'));
+});
+
+test('two concurrent syncs of the same book both push successfully', async () => {
+  const book = join(home, 'concurrent'), origin = join(home, 'concurrent.git');
+  git(home, 'init', '-q', '--bare', '-b', 'main', origin);
+  larp(home, 'init', book, '--owner', 'Ada');
+  git(book, 'init', '-q', '-b', 'main');
+  git(book, 'remote', 'add', 'origin', origin);
+  larp(book, 'sync');
+  assert.equal(git(book, 'check-ignore', '.larp/sync.lock').trim(), '.larp/sync.lock');
+  writeFileSync(join(book, 'README.md'), 'Concurrent edit\n');
+  const sync = () => promisify(execFile)('node', [BIN, 'sync'], { cwd: book, env });
+  const results = await Promise.all([sync(), sync()]);
+  for (const { stdout } of results) assert.match(stdout, /pushed to/);
+  assert.equal(git(origin, 'show', 'HEAD:README.md'), 'Concurrent edit\n');
+  assert.ok(!existsSync(join(book, '.larp', 'sync.lock')));
+  larp(home, 'books', 'remove', book);
 });
 
 test('what an agent saved without git is pushed by the next larp that can', async () => {

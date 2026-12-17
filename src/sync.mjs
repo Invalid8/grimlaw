@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const TRACKED = ['atoms', 'nerves.json', 'evals', 'larp.json', 'AGENTS.md', 'README.md', '.gitignore', '.gitattributes'];
@@ -14,16 +14,48 @@ const note = (msg) => process.stderr.write(`larp: ${msg}\n`);
 export const isRepo = (root) => tryGit(root, ['rev-parse', '--is-inside-work-tree']) === 'true';
 export const remoteOf = (root) => tryGit(root, ['remote', 'get-url', 'origin']);
 
+function withSyncLock(root, run) {
+  mkdirSync(join(root, '.larp'), { recursive: true });
+  const path = join(root, '.larp', 'sync.lock');
+  const deadline = Date.now() + 15_000;
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  let fd;
+  while (fd === undefined) {
+    try {
+      fd = openSync(path, 'wx');
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      const lock = statSync(path, { throwIfNoEntry: false });
+      if (lock && Date.now() - lock.mtimeMs > 60_000) {
+        try { unlinkSync(path); } catch (err) { if (err.code !== 'ENOENT') throw err; }
+        continue;
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw e;
+      if (lock) Atomics.wait(wait, 0, 0, Math.min(200, remaining));
+    }
+  }
+  try {
+    return run();
+  } finally {
+    try {
+      if (statSync(path, { throwIfNoEntry: false })?.ino === fstatSync(fd).ino) unlinkSync(path);
+    } finally {
+      closeSync(fd);
+    }
+  }
+}
+
 function pull(root) {
   const before = tryGit(root, ['rev-parse', 'HEAD']);
   try {
-    git(root, ['pull', '--rebase', '--autostash', '-q']);
+    const branch = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+    git(root, ['pull', '--rebase', '--autostash', '-q', 'origin', branch]);
   } catch (e) {
     const conflicts = tryGit(root, ['diff', '--name-only', '--diff-filter=U']);
     tryGit(root, ['rebase', '--abort']);
     throw new Error(conflicts ? `these files changed on both machines: ${conflicts.split('\n').join(', ')}. Your work is saved locally; resolve them with git, then run larp sync.` : `pull failed: ${e.stderr?.toString().trim() || e.message}`);
   }
-  mkdirSync(join(root, '.larp'), { recursive: true });
   writeFileSync(join(root, '.larp', 'last-pull'), String(Date.now()));
   return before !== tryGit(root, ['rev-parse', 'HEAD']);
 }
@@ -39,6 +71,10 @@ function track(root) {
 
 export function sync(root, message = 'larp sync') {
   if (!isRepo(root)) throw new Error(`${root} is not a git repository. Run git init and add a private remote, then larp sync.`);
+  return withSyncLock(root, () => syncBook(root, message));
+}
+
+function syncBook(root, message) {
   const paths = TRACKED.filter((p) => existsSync(join(root, p)));
   git(root, ['add', '-A', '--', ...paths]);
   const committed = tryGit(root, ['diff', '--cached', '--quiet']) === null;
@@ -65,7 +101,10 @@ function stale(root) {
 export async function withSync(book, cmd, args, run, reindex) {
   if (!syncs(book)) return run();
   if ((READS.has(cmd) || WRITES.has(cmd)) && stale(book.root)) {
-    try { if (READS.has(cmd) && changed(book.root) ? pushWaiting(book).pulled : pull(book.root)) await reindex(); } catch (e) { if (!locked(e)) note(`could not pull: ${e.message}`); }
+    try {
+      const pulled = READS.has(cmd) && changed(book.root) ? pushWaiting(book).pulled : withSyncLock(book.root, () => pull(book.root));
+      if (pulled) await reindex();
+    } catch (e) { if (!locked(e)) note(`could not pull: ${e.message}`); }
   }
   const result = await run();
   if (WRITES.has(cmd)) {
