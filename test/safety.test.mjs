@@ -11,9 +11,9 @@ const { version } = JSON.parse(readFileSync(new URL('../package.json', import.me
 function place() {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'grimlaw-safety-')));
   const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', COPILOT_HOME: '', XDG_CONFIG_HOME: join(home, 'config'), XDG_DATA_HOME: join(home, 'data'), GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_EDITOR: 'true' };
-  const run = (cwd, ...args) => { const r = spawnSync('node', [BIN, ...args], { cwd, env, encoding: 'utf8' }); return { code: r.status, out: r.stdout + r.stderr }; };
+  const run = (cwd, ...args) => { const r = spawnSync('node', [BIN, ...args], { cwd, env, encoding: 'utf8', timeout: 60_000 }); assert.ok(!r.error, `grimlaw ${args.join(' ')}: ${r.error?.code}\n${r.stdout}${r.stderr}`); return { code: r.status, out: r.stdout + r.stderr }; };
   const ok = (cwd, ...args) => { const r = run(cwd, ...args); assert.equal(r.code, 0, r.out); return r.out; };
-  const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] });
   return { home, run, ok, git, book: join(home, 'book') };
 }
 const write = (p, text) => writeFileSync(p, text), read = (p) => readFileSync(p, 'utf8');
