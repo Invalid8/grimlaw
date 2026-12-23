@@ -6,7 +6,7 @@ import { findBookRoot, openBook, resolveBooks, same } from './book.mjs';
 import { setHook } from './hooks.mjs';
 import { addBook, shelf } from './shelf.mjs';
 
-const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
+const BIN = fileURLToPath(new URL('../bin/grimlaw.mjs', import.meta.url));
 const at = (variable, ...path) => process.env[variable] || join(homedir(), ...path);
 const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
 const readJson = (p) => JSON.parse(read(p) || '{}');
@@ -28,37 +28,37 @@ function known() {
   ].filter((a) => existsSync(a.home));
 }
 
-const BLOCK = /\n*<!-- larp:start[\s\S]*?<!-- larp:end -->\n*/;
+const BLOCK = /\n*<!-- grimlaw:start[\s\S]*?<!-- grimlaw:end -->\n*/;
 const tidy = (s) => (s.trim() ? `${s.trim()}\n` : '');
 
 function block(book) {
   const owner = book.config.owner || 'The owner', covers = (book.config.domains || []).join(', ');
-  return `<!-- larp:start · written by larp connect, removed by larp disconnect -->
-## ${owner}'s larp book
+  return `<!-- grimlaw:start · written by grimlaw connect, removed by grimlaw disconnect -->
+## ${owner}'s grimlaw book
 
-${owner} keeps how they judge work in a larp book at \`${book.root}\`. You run larp for them: they talk in plain words and never need to know a command.
+${owner} keeps how they judge work in a grimlaw book at \`${book.root}\`. You run grimlaw for them: they talk in plain words and never need to know a command.
 
-- **First, before you plan, design, build, write or advise on anything in these areas**${covers ? `: ${covers}` : ' the book covers'}. Run \`larp brief "<the task>"\` before you answer, even for a quick plan or a small change. Follow its laws, and check your work against its questions before showing it. An answer without it is your taste, not ${owner}'s.
-- **Before you show ${owner} anything you made that people will look at (a page, an app, a design), look at it yourself**: run \`larp look <file or url>\` (phone and desktop, light and dark), open every screenshot, and check them against the brief's questions; fix what fails and look again. Look at every screen, not only the first: give each screen its own address (\`index.html#/group/trip\`), pass them all to \`larp look\`, and add \`--storage test.json\` to fill the app with test data for the look only. Never ship that data. If a sandbox blocks it, ask to run it outside the sandbox. If you still cannot see it, say so and stop. Never hand over work you have not seen.
-- **When ${owner} gives you a reference** (an app, a site, a screenshot, their own past work): save it the same day with \`larp new reference <title>\`, saying where it is and what to take from it and what not to, so the next agent has it too. Copy a screenshot into the book's \`atoms/references/\` folder and name it in the reference.
-- **When they ask what they think about something**: run \`larp find --kind law <words>\`, read the closest with \`larp show\`, and answer from those laws. A quote in a case is about one piece of work on one day, never the general answer.
-- **When ${owner} praises or rejects your work**: save it the same day, in their exact words, with \`larp capture\`.
-- **When they ask for anything about the book** ("open my book", "what's waiting for me", "add a rule", "why do we do it this way"), and before your first \`larp capture\`: run \`larp guide --book "${book.root}"\`. It says what to run.
+- **First, before you plan, design, build, write or advise on anything in these areas**${covers ? `: ${covers}` : ' the book covers'}. Run \`grimlaw brief "<the task>"\` before you answer, even for a quick plan or a small change. Follow its laws, and check your work against its questions before showing it. An answer without it is your taste, not ${owner}'s.
+- **Before you show ${owner} anything you made that people will look at (a page, an app, a design), look at it yourself**: run \`grimlaw look <file or url>\` (phone and desktop, light and dark), open every screenshot, and check them against the brief's questions; fix what fails and look again. Look at every screen, not only the first: give each screen its own address (\`index.html#/group/trip\`), pass them all to \`grimlaw look\`, and add \`--storage test.json\` to fill the app with test data for the look only. Never ship that data. If a sandbox blocks it, ask to run it outside the sandbox. If you still cannot see it, say so and stop. Never hand over work you have not seen.
+- **When ${owner} gives you a reference** (an app, a site, a screenshot, their own past work): save it the same day with \`grimlaw new reference <title>\`, saying where it is and what to take from it and what not to, so the next agent has it too. Copy a screenshot into the book's \`atoms/references/\` folder and name it in the reference.
+- **When they ask what they think about something**: run \`grimlaw find --kind law <words>\`, read the closest with \`grimlaw show\`, and answer from those laws. A quote in a case is about one piece of work on one day, never the general answer.
+- **When ${owner} praises or rejects your work**: save it the same day, in their exact words, with \`grimlaw capture\`.
+- **When they ask for anything about the book** ("open my book", "what's waiting for me", "add a rule", "why do we do it this way"), and before your first \`grimlaw capture\`: run \`grimlaw guide --book "${book.root}"\`. It says what to run.
 
-If \`larp\` is not found, use \`"${process.execPath}" "${BIN}"\`.
-<!-- larp:end -->`;
+If \`grimlaw\` is not found, use \`"${process.execPath}" "${BIN}"\`.
+<!-- grimlaw:end -->`;
 }
 
 function teach(agent, book) {
   if (agent.mcp) {
     const s = readJson(agent.mcp);
-    s.mcpServers = { ...s.mcpServers, larp: { command: process.execPath, args: [BIN, 'mcp', '--book', book.root] } };
+    s.mcpServers = { ...s.mcpServers, grimlaw: { command: process.execPath, args: [BIN, 'mcp', '--book', book.root] } };
     write(agent.mcp, `${JSON.stringify(s, null, 2)}\n`);
     return 'can use your book through MCP';
   }
   if (!agent.rules) return agent.reads;
   const before = read(agent.rules), rest = before.replace(BLOCK, '\n\n');
-  if (/\blarp\b/i.test(rest)) return 'already has your own words about larp, left as they are';
+  if (/\bgrimlaw\b/i.test(rest)) return 'already has your own words about grimlaw, left as they are';
   write(agent.rules, `${tidy(rest)}${rest.trim() ? '\n' : ''}${block(book)}\n`);
   return 'knows your book';
 }
@@ -67,7 +67,7 @@ function forget(agent) {
   if (agent.hook) setHook(...agent.hook, false);
   if (agent.mcp && read(agent.mcp)) {
     const s = readJson(agent.mcp);
-    if (s.mcpServers?.larp) { delete s.mcpServers.larp; write(agent.mcp, `${JSON.stringify(s, null, 2)}\n`); }
+    if (s.mcpServers?.grimlaw) { delete s.mcpServers.grimlaw; write(agent.mcp, `${JSON.stringify(s, null, 2)}\n`); }
   }
   if (agent.rules && BLOCK.test(read(agent.rules))) write(agent.rules, tidy(read(agent.rules).replace(BLOCK, '\n\n')));
 }
@@ -78,16 +78,16 @@ const findBook = (opts) => {
 };
 const bookFor = (opts) => {
   const book = findBook(opts);
-  if (!book) throw new Error('No book yet. Make one first with larp init <folder> --owner <name>.');
+  if (!book) throw new Error('No book yet. Make one first with grimlaw init <folder> --owner <name>.');
   return book;
 };
 
-// A note written by an older larp goes stale as larp learns. Notes that are there get the current words; none is added.
-// It keeps the book the note already names: a note is only ever pointed at a book by larp connect.
+// A note written by an older grimlaw goes stale as grimlaw learns. Notes that are there get the current words; none is added.
+// It keeps the book the note already names: a note is only ever pointed at a book by grimlaw connect.
 export function refresh() {
   for (const agent of known()) {
-    const text = agent.rules && read(agent.rules), root = text && text.match(BLOCK)?.[0].match(/larp book at `([^`]+)`/)?.[1];
-    if (!root || !existsSync(join(root, 'larp.json'))) continue;
+    const text = agent.rules && read(agent.rules), root = text && text.match(BLOCK)?.[0].match(/grimlaw book at `([^`]+)`/)?.[1];
+    if (!root || !existsSync(join(root, 'grimlaw.json'))) continue;
     const now = block(openBook(root));
     if (!text.includes(now)) write(agent.rules, text.replace(BLOCK, (old) => `${old.match(/^\n*/)[0]}${now}${old.match(/\n*$/)[0]}`));
   }
@@ -98,13 +98,13 @@ export const agentNames = () => known().map((a) => a.name);
 export function connect(opts = {}) {
   const book = bookFor(opts), agents = known();
   if (!shelf().some((b) => same(b.root, book.root))) addBook(book.root, book.role);
-  if (!agents.length) return console.log(`No agents found on this machine. Any agent that can run a command can still use the book: tell it to run \`larp guide --book "${book.root}"\`.`);
+  if (!agents.length) return console.log(`No agents found on this machine. Any agent that can run a command can still use the book: tell it to run \`grimlaw guide --book "${book.root}"\`.`);
   for (const agent of agents) {
     const taught = teach(agent, book);
     if (agent.hook) setHook(...agent.hook, true);
     console.log(`${agent.name.padEnd(12)} ${taught}${agent.hook ? `, and is reminded to save your reactions${agent.after ? ` (${agent.after})` : ''}` : ''}`);
   }
-  console.log('\nStart a new session in each and talk normally. Undo with larp disconnect.');
+  console.log('\nStart a new session in each and talk normally. Undo with grimlaw disconnect.');
 }
 
 export function disconnect() {
@@ -112,15 +112,15 @@ export function disconnect() {
   console.log('Removed from every agent on this machine. Your book is untouched.');
 }
 
-const FIRST = `# Setting up larp for someone
+const FIRST = `# Setting up grimlaw for someone
 
-larp keeps how a person judges work (their rules, and the moments behind them) in a book any agent can read. There is no book on this machine yet. Do this for them; they should not have to type a command. If they would rather click, run \`larp open\`: it walks them through the same steps in the browser.
+grimlaw keeps how a person judges work (their rules, and the moments behind them) in a book any agent can read. There is no book on this machine yet. Do this for them; they should not have to type a command. If they would rather click, run \`grimlaw open\`: it walks them through the same steps in the browser.
 
 1. Ask what name to use and where to keep the book (suggest \`~/grimoire\`).
-2. Run \`larp init <folder> --owner "<name>"\`. If \`larp\` is not installed, use \`npm i -g @larp/cli\` first.
-3. Ask whether they already have a rules file or a skill they like. If so, run \`larp import <file>\` or \`larp absorb <folder>\` from the book, tell them in plain words what it found, and add \`--write\` when they agree.
-4. Ask whether their other agents on this machine should know the book too. On a yes, run \`larp connect\`.
-5. Run \`larp guide\` again and follow it from now on. \`larp open\` shows them their book.
+2. Run \`grimlaw init <folder> --owner "<name>"\`. If \`grimlaw\` is not installed, use \`npm i -g grimlaw\` first.
+3. Ask whether they already have a rules file or a skill they like. If so, run \`grimlaw import <file>\` or \`grimlaw absorb <folder>\` from the book, tell them in plain words what it found, and add \`--write\` when they agree.
+4. Ask whether their other agents on this machine should know the book too. On a yes, run \`grimlaw connect\`.
+5. Run \`grimlaw guide\` again and follow it from now on. \`grimlaw open\` shows them their book.
 `;
 
 export function guide(opts = {}) {

@@ -1,5 +1,5 @@
-const DATA = JSON.parse(document.getElementById('larp-data').textContent);
-const SERVER = JSON.parse(document.getElementById('larp-server').textContent) || {};
+const DATA = JSON.parse(document.getElementById('grimlaw-data').textContent);
+const SERVER = JSON.parse(document.getElementById('grimlaw-server').textContent) || {};
 const ICONS = DATA.icons;
 const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.values(o).forEach(freeze); Object.freeze(o); } return o; };
 
@@ -45,10 +45,10 @@ const svg = (name, size, cls = '') => `<svg class="i${cls ? ' ' + cls : ''}" wid
 const onScreen = (sel) => [...document.querySelectorAll(sel)].find((el) => el.checkVisibility());
 function paint(el, html, on) {
   el._x_ignoreMutationObserver = true;
-  if (el.larpHtml !== html) {
+  if (el.grimlawHtml !== html) {
     const { key, v } = el.contains(document.activeElement) ? document.activeElement.dataset : {};
     el.innerHTML = html;
-    el.larpHtml = html;
+    el.grimlawHtml = html;
     if (key) [...el.querySelectorAll('[data-key]')].find((x) => x.dataset.key === key && x.dataset.v === v)?.focus({ preventScroll: true });
   }
   if (on === undefined) return;
@@ -111,7 +111,7 @@ document.addEventListener('alpine:init', () => {
     effect(() => get((name) => { el.innerHTML = ICONS[name] || ICONS.hash; }));
   });
 
-  Alpine.data('larp', () => ({
+  Alpine.data('grimlaw', () => ({
     book: { ...DATA.book, ...(SERVER.books?.find((b) => b.id === SERVER.here) || {}), name: DATA.book.name },
     shelf: SERVER.books || [],
     here: SERVER.here || '',
@@ -152,18 +152,18 @@ document.addEventListener('alpine:init', () => {
     init() {
       byIdTitle = (id) => this.get(id)?.title || '';
       hrefOf = (id) => this.href(id);
-      for (const k in PANES) this.sizePane(k, +localStorage.getItem('larp-pane-' + k), false);
+      for (const k in PANES) this.sizePane(k, +localStorage.getItem('grimlaw-pane-' + k), false);
       history.scrollRestoration = 'manual';
-      this.b.recent = JSON.parse(localStorage.getItem('larp-tasks') || '[]');
+      this.b.recent = JSON.parse(localStorage.getItem('grimlaw-tasks') || '[]');
       this.$watch('mode', (m) => { if (MODES.some(([x]) => x === m)) this.home = m; });
       this.route();
-      if (location.hash !== this.url) history.replaceState({ larp: true }, '', this.url);
+      if (location.hash !== this.url) history.replaceState({ grimlaw: true }, '', this.url);
       addEventListener('popstate', () => { this.route(); this.restoreScroll(history.state?.scroll); });
       this.$watch('nb.open', (open) => { const d = this.$refs.newbook; if (open && !d.open) d.showModal(); else if (!open && d.open) d.close(); });
       this.$watch('up.open', (open) => { const d = this.$refs.news; if (open && !d.open) d.showModal(); else if (!open && d.open) d.close(); });
       this.$watch('sel', () => { this.note = ''; });
       let idle;
-      addEventListener('scroll', () => { clearTimeout(idle); idle = setTimeout(() => history.replaceState({ ...history.state, larp: true, scroll: this.scrolls() }, ''), 150); }, { capture: true, passive: true });
+      addEventListener('scroll', () => { clearTimeout(idle); idle = setTimeout(() => history.replaceState({ ...history.state, grimlaw: true, scroll: this.scrolls() }, ''), 150); }, { capture: true, passive: true });
       this.restoreScroll(history.state?.scroll);
       const whenIdle = window.requestIdleCallback || setTimeout;
       whenIdle(() => { this.reviewReady = true; });
@@ -448,13 +448,13 @@ document.addEventListener('alpine:init', () => {
       return `#/${SLUG[this.kind]}${this.sel ? '/' + encodeURIComponent(this.sel) : ''}${q ? '?' + q : ''}`;
     },
     get pageTitle() {
-      if (this.mode === 'new') return this.first ? 'larp' : 'New book · larp';
-      if (this.mode === 'edit' && !this.edId) return 'Write a law · larp';
-      if (STARTS[this.mode]) return `${STARTS[this.mode][1]} · larp`;
-      if (this.mode === 'edit') return `Edit ${this.get(this.edId)?.title || ''} · larp`;
-      if (this.mode === 'review') { const it = this.rvItem; return `${it ? (it.a || it.f.mine).title + ' · ' : ''}Review · larp`; }
-      if (this.mode === 'books') return 'Books · larp';
-      if (this.mode === 'check') return 'Check · larp';
+      if (this.mode === 'new') return this.first ? 'grimlaw' : 'New book · grimlaw';
+      if (this.mode === 'edit' && !this.edId) return 'Write a law · grimlaw';
+      if (STARTS[this.mode]) return `${STARTS[this.mode][1]} · grimlaw`;
+      if (this.mode === 'edit') return `Edit ${this.get(this.edId)?.title || ''} · grimlaw`;
+      if (this.mode === 'review') { const it = this.rvItem; return `${it ? (it.a || it.f.mine).title + ' · ' : ''}Review · grimlaw`; }
+      if (this.mode === 'books') return 'Books · grimlaw';
+      if (this.mode === 'check') return 'Check · grimlaw';
       if (this.mode === 'brief') return `${this.b.task ? this.b.task + ' · ' : ''}Brief · ${this.book.title}`;
       if (this.mode === 'graph') return `${this.g.sel ? this.get(this.g.sel).title : 'Graph'} · ${this.book.title}`;
       return `${this.sel && this.current ? this.current.title : this.listTitle} · ${this.book.title}`;
@@ -474,21 +474,21 @@ document.addEventListener('alpine:init', () => {
     go(push) {
       if (location.hash === this.url) return;
       if (push) {
-        history.replaceState({ ...history.state, larp: true, scroll: this.scrolls() }, '');
-        history.pushState({ larp: true }, '', this.url);
-      } else history.replaceState({ ...history.state, larp: true }, '', this.url);
+        history.replaceState({ ...history.state, grimlaw: true, scroll: this.scrolls() }, '');
+        history.pushState({ grimlaw: true }, '', this.url);
+      } else history.replaceState({ ...history.state, grimlaw: true }, '', this.url);
     },
     nav(e) {
       const link = e.target.closest('a[href^="#/"]');
       if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
       e.preventDefault();
-      history.replaceState({ ...history.state, larp: true, scroll: this.scrolls() }, '');
-      history.pushState({ larp: true }, '', link.getAttribute('href'));
+      history.replaceState({ ...history.state, grimlaw: true, scroll: this.scrolls() }, '');
+      history.pushState({ grimlaw: true }, '', link.getAttribute('href'));
       this.route();
       this.restoreScroll({ list: this.scrolls().list, queue: this.scrolls().queue });
     },
     back() {
-      if (history.state?.larp && history.length > 1 && this.cameFromHere) return history.back();
+      if (history.state?.grimlaw && history.length > 1 && this.cameFromHere) return history.back();
       if (this.mode === 'review') this.rv.id = '';
       else this.sel = '';
       this.phoneOpen = false;
@@ -506,7 +506,7 @@ document.addEventListener('alpine:init', () => {
         if (file) { this.mode = parts[0]; this.planFrom(file); return; }
         this.mode = 'library';
         this.$nextTick(() => this.startFrom(parts[0]));
-        history.replaceState({ larp: true }, '', this.url);
+        history.replaceState({ grimlaw: true }, '', this.url);
         return;
       }
       if (parts[0] === 'edit' && this.get(parts[1])) {
@@ -667,7 +667,7 @@ document.addEventListener('alpine:init', () => {
       return out.sort((x, y) => rank[x.tone] - rank[y.tone]);
     },
     async fix(p, how, value) {
-      if (!this.owner) return this.copy('larp check');
+      if (!this.owner) return this.copy('grimlaw check');
       const { a } = p;
       if (how === 'project' && value) {
         if (await this.act([{ cmd: 'set', args: [a.id, 'scope', 'project:' + value] }, { cmd: 'set', args: [a.id, 'force', 'spec'] }], '') === true) this.replace({ [a.id]: () => ({ scope: 'project:' + value, force: 'spec' }) });
@@ -726,7 +726,7 @@ document.addEventListener('alpine:init', () => {
     sizePane(k, width, save = true) {
       const [min, max] = PANES[k], root = document.documentElement.style;
       width ? root.setProperty(`--${k}-w`, Math.round(Math.max(min, Math.min(max, width))) + 'px') : root.removeProperty(`--${k}-w`);
-      if (save) width ? localStorage.setItem('larp-pane-' + k, width) : localStorage.removeItem('larp-pane-' + k);
+      if (save) width ? localStorage.setItem('grimlaw-pane-' + k, width) : localStorage.removeItem('grimlaw-pane-' + k);
     },
     dragPane(e, k) {
       if (e.button) return;
@@ -756,7 +756,7 @@ document.addEventListener('alpine:init', () => {
       this.b.draft = this.b.task = t;
       this.b.copied = false;
       this.b.recent = [t, ...this.b.recent.filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, 6);
-      localStorage.setItem('larp-tasks', JSON.stringify(this.b.recent));
+      localStorage.setItem('grimlaw-tasks', JSON.stringify(this.b.recent));
       this.search.open = false;
       this.mode = 'brief';
       this.phoneOpen = false;
@@ -765,7 +765,7 @@ document.addEventListener('alpine:init', () => {
       this.restoreScroll();
     },
     async copyBrief() {
-      try { await navigator.clipboard.writeText(this.brief.text); } catch { return this.flash('The browser blocked copying. Run: larp brief "' + this.b.task + '"', true); }
+      try { await navigator.clipboard.writeText(this.brief.text); } catch { return this.flash('The browser blocked copying. Run: grimlaw brief "' + this.b.task + '"', true); }
       this.b.copied = true;
       setTimeout(() => { this.b.copied = false; }, 1600);
     },
@@ -863,8 +863,8 @@ document.addEventListener('alpine:init', () => {
     get overMeta() { const a = this.g.over && this.get(this.g.over.id); return !a ? '' : a.kind === 'case' ? ['case', date(a.since)].filter(Boolean).join(' · ') : a.kind === 'lens' ? `lens · guards ${plural(this.graphData.near[a.id].length, NOUN.law)}` : [a.force, a.domain, plural(this.casesOf(a).length, NOUN.case)].filter(Boolean).join(' · '); },
     zoomGraph(by) { by ? graph.zoom(by) : graph.fit(); },
     showTip() { this.g.tip = true; },
-    firstTip() { if (this.mode === 'graph' && !this.g.sel && !localStorage.getItem('larp-graph-tip')) this.g.tip = true; },
-    closeTip() { if (this.g.tip) localStorage.setItem('larp-graph-tip', 'seen'); this.g.tip = false; },
+    firstTip() { if (this.mode === 'graph' && !this.g.sel && !localStorage.getItem('grimlaw-graph-tip')) this.g.tip = true; },
+    closeTip() { if (this.g.tip) localStorage.setItem('grimlaw-graph-tip', 'seen'); this.g.tip = false; },
 
     get writable() { return this.shelf.filter((b) => b.role !== 'pack'); },
     get reading() { return this.shelf.filter((b) => b.id !== this.here && !(b.home && b.role === 'personal')); },
@@ -875,10 +875,10 @@ document.addEventListener('alpine:init', () => {
     get moreBook() { return this.shelf.find((b) => b.id === this.bk.more); },
     movable(b) { return !b.none && this.shelf.filter((x) => x.role === b.role).length > 1; },
     enter(mode) { this.mode = mode; this.note = ''; this.phoneOpen = false; this.cameFromHere = true; this.go(true); this.restoreScroll(); },
-    leave() { if (this.cameFromHere && history.state?.larp) return history.back(); this.mode = this.home; this.go(false); },
+    leave() { if (this.cameFromHere && history.state?.grimlaw) return history.back(); this.mode = this.home; this.go(false); },
     async ask(path, job) {
       const r = await fetch(path, job && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(job) }).catch(() => null);
-      if (!r) throw new Error('larp is not running. Open it again with larp open.');
+      if (!r) throw new Error('grimlaw is not running. Open it again with grimlaw open.');
       const out = await r.json();
       if (!r.ok) throw new Error(out.error || 'That did not work.');
       return out;
@@ -960,7 +960,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     get canStart() { return this.local && this.owner && !this.first; },
-    startFrom(how) { this.canStart ? this.openPicker(STARTS[how][0]) : this.copy(how === 'import' ? 'larp import <rules file> --write' : 'larp absorb <skill folder> --write'); },
+    startFrom(how) { this.canStart ? this.openPicker(STARTS[how][0]) : this.copy(how === 'import' ? 'grimlaw import <rules file> --write' : 'grimlaw absorb <skill folder> --write'); },
     get startTitle() { return STARTS[this.mode]?.[1]; },
     get pageBar() { return this.startTitle || { books: 'Books', check: 'Check' }[this.mode] || ''; },
     async planFrom(path) {
@@ -992,7 +992,7 @@ document.addEventListener('alpine:init', () => {
       this.busy = true;
       try {
         await this.ask('api/start', { do: this.mode, path: this.st.path });
-        history.replaceState({ larp: true }, '', '#/review');
+        history.replaceState({ grimlaw: true }, '', '#/review');
         location.reload();
       } catch (e) { this.flash(e.message, true); this.busy = false; }
     },
@@ -1006,7 +1006,7 @@ document.addEventListener('alpine:init', () => {
       else this.nb.busy = false;
     },
     writeLaw() {
-      if (!this.canStart) return this.copy('larp new law --domain <domain> <title>');
+      if (!this.canStart) return this.copy('grimlaw new law --domain <domain> <title>');
       this.edId = '';
       this.ed = this.form(NEW_LAW);
       this.enter('edit');
@@ -1055,19 +1055,19 @@ document.addEventListener('alpine:init', () => {
         if (!r.ok) { this.flash(out.error || 'That did not work.', true); return false; }
         this.note = '';
         return true;
-      } catch { this.flash('larp is not running. Start it again with larp view.', true); return false; }
+      } catch { this.flash('grimlaw is not running. Start it again with grimlaw view.', true); return false; }
       finally { this.busy = false; }
     },
     async setField(a, field, value) {
       if (a[field] === value) return;
-      if (await this.act([{ cmd: 'set', args: [a.id, field, value] }], `larp set ${a.id} ${field} ${value}`) === true) this.replace({ [a.id]: () => ({ [field]: value }) });
+      if (await this.act([{ cmd: 'set', args: [a.id, field, value] }], `grimlaw set ${a.id} ${field} ${value}`) === true) this.replace({ [a.id]: () => ({ [field]: value }) });
     },
     decide(a, status) { this.replace({ [a.id]: () => ({ status }) }); this.rv.decided.push(a.id); this.rv.kind = ''; this.rv.id = ''; this.go(false); },
     async approve(a) {
-      if (await this.act([{ cmd: 'approve', args: [a.id] }], `larp approve ${a.id}`) === true) this.decide(a, 'approved');
+      if (await this.act([{ cmd: 'approve', args: [a.id] }], `grimlaw approve ${a.id}`) === true) this.decide(a, 'approved');
     },
     async retire(a) {
-      if (await this.act([{ cmd: 'retire', args: [a.id], reason: 'Not adopted at review.' }], `larp retire ${a.id}`) === true) this.decide(a, 'retired');
+      if (await this.act([{ cmd: 'retire', args: [a.id], reason: 'Not adopted at review.' }], `grimlaw retire ${a.id}`) === true) this.decide(a, 'retired');
     },
     skip(a) { const d = this.drafts, i = d.findIndex((x) => x.id === a.id); const next = d[(i + 1) % d.length]; if (next) this.rvPick('draft', next.id); },
     edit(a) {
@@ -1129,7 +1129,7 @@ document.addEventListener('alpine:init', () => {
     },
     closeEdit() {
       const a = this.edAtom;
-      if (this.cameFromHere && history.state?.larp) return history.back();
+      if (this.cameFromHere && history.state?.grimlaw) return history.back();
       if (a && a.status === 'draft' && a.id) { this.mode = 'review'; this.rv.kind = 'draft'; this.rv.id = a.id; }
       else { this.mode = 'library'; if (a?.id) { this.kind = a.kind; this.sel = a.id; } }
       this.go(false);
@@ -1139,9 +1139,9 @@ document.addEventListener('alpine:init', () => {
       const unlink = { cmd: 'unlink', args: [mine.id, 'contradicts', theirs.id] };
       const approve = theirs.status === 'draft' ? [{ cmd: 'approve', args: [theirs.id] }] : [];
       const plans = {
-        keep: [[unlink, { cmd: 'retire', args: [theirs.id], reason: `Kept ${mine.title} at review.` }], `larp unlink ${mine.id} contradicts ${theirs.id} && larp retire ${theirs.id}`],
-        take: [[unlink, ...approve, { cmd: 'supersede', args: [mine.id, theirs.id] }], `larp unlink ${mine.id} contradicts ${theirs.id} && larp supersede ${mine.id} ${theirs.id}`],
-        both: [[unlink, ...approve, { cmd: 'link', args: [theirs.id, 'exception_to', mine.id] }], `larp unlink ${mine.id} contradicts ${theirs.id} && larp link ${theirs.id} exception_to ${mine.id}`],
+        keep: [[unlink, { cmd: 'retire', args: [theirs.id], reason: `Kept ${mine.title} at review.` }], `grimlaw unlink ${mine.id} contradicts ${theirs.id} && grimlaw retire ${theirs.id}`],
+        take: [[unlink, ...approve, { cmd: 'supersede', args: [mine.id, theirs.id] }], `grimlaw unlink ${mine.id} contradicts ${theirs.id} && grimlaw supersede ${mine.id} ${theirs.id}`],
+        both: [[unlink, ...approve, { cmd: 'link', args: [theirs.id, 'exception_to', mine.id] }], `grimlaw unlink ${mine.id} contradicts ${theirs.id} && grimlaw link ${theirs.id} exception_to ${mine.id}`],
       };
       const [steps, line] = plans[how];
       if (await this.act(steps, line) !== true) return;

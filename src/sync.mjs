@@ -2,21 +2,21 @@ import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const TRACKED = ['atoms', 'nerves.json', 'evals', 'larp.json', 'AGENTS.md', 'README.md', '.gitignore', '.gitattributes'];
+const TRACKED = ['atoms', 'nerves.json', 'evals', 'grimlaw.json', 'AGENTS.md', 'README.md', '.gitignore', '.gitattributes'];
 const READS = new Set(['brief', 'find', 'show', 'review', 'view', 'stats', 'check', 'eval']);
 const WRITES = new Set(['capture', 'adopt', 'new', 'approve', 'retire', 'set', 'link', 'unlink', 'supersede', 'index', 'import', 'absorb', 'distill']);
 const PULL_EVERY_MS = 60_000;
 
 const git = (root, args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const tryGit = (root, args) => { try { return git(root, args); } catch { return null; } };
-const note = (msg) => process.stderr.write(`larp: ${msg}\n`);
+const note = (msg) => process.stderr.write(`grimlaw: ${msg}\n`);
 
 export const isRepo = (root) => tryGit(root, ['rev-parse', '--is-inside-work-tree']) === 'true';
 export const remoteOf = (root) => tryGit(root, ['remote', 'get-url', 'origin']);
 
 function withSyncLock(root, run) {
-  mkdirSync(join(root, '.larp'), { recursive: true });
-  const path = join(root, '.larp', 'sync.lock');
+  mkdirSync(join(root, '.grimlaw'), { recursive: true });
+  const path = join(root, '.grimlaw', 'sync.lock');
   const deadline = Date.now() + 15_000;
   const wait = new Int32Array(new SharedArrayBuffer(4));
   let fd;
@@ -54,9 +54,9 @@ function pull(root) {
   } catch (e) {
     const conflicts = tryGit(root, ['diff', '--name-only', '--diff-filter=U']);
     tryGit(root, ['rebase', '--abort']);
-    throw new Error(conflicts ? `these files changed on both machines: ${conflicts.split('\n').join(', ')}. Your work is saved locally; resolve them with git, then run larp sync.` : `pull failed: ${e.stderr?.toString().trim() || e.message}`);
+    throw new Error(conflicts ? `these files changed on both machines: ${conflicts.split('\n').join(', ')}. Your work is saved locally; resolve them with git, then run grimlaw sync.` : `pull failed: ${e.stderr?.toString().trim() || e.message}`);
   }
-  writeFileSync(join(root, '.larp', 'last-pull'), String(Date.now()));
+  writeFileSync(join(root, '.grimlaw', 'last-pull'), String(Date.now()));
   return before !== tryGit(root, ['rev-parse', 'HEAD']);
 }
 
@@ -69,8 +69,8 @@ function track(root) {
   return true;
 }
 
-export function sync(root, message = 'larp sync') {
-  if (!isRepo(root)) throw new Error(`${root} is not a git repository. Run git init and add a private remote, then larp sync.`);
+export function sync(root, message = 'grimlaw sync') {
+  if (!isRepo(root)) throw new Error(`${root} is not a git repository. Run git init and add a private remote, then grimlaw sync.`);
   return withSyncLock(root, () => syncBook(root, message));
 }
 
@@ -88,13 +88,13 @@ function syncBook(root, message) {
 const changed = (root) => tryGit(root, ['status', '--porcelain', '--', ...TRACKED.filter((p) => existsSync(join(root, p)))]) || tryGit(root, ['log', '--oneline', '-1', '@{u}..HEAD']);
 const syncs = (book) => !!book?.config?.sync?.auto && isRepo(book.root) && !!remoteOf(book.root);
 
-// Some agents may write the book's files but not its git folder, so what they save waits here for the next larp that can push it.
+// Some agents may write the book's files but not its git folder, so what they save waits here for the next grimlaw that can push it.
 export const waiting = (book) => syncs(book) && !!changed(book.root);
-export const pushWaiting = (book) => sync(book.root, 'larp: saved by an agent');
+export const pushWaiting = (book) => sync(book.root, 'grimlaw: saved by an agent');
 const locked = (e) => /read-only file system|operation not permitted|\.git\/[^\n]*permission denied/i.test(`${e.stderr || ''} ${e.message}`);
 
 function stale(root) {
-  const p = join(root, '.larp', 'last-pull');
+  const p = join(root, '.grimlaw', 'last-pull');
   return !existsSync(p) || Date.now() - statSync(p).mtimeMs > PULL_EVERY_MS;
 }
 
@@ -108,7 +108,7 @@ export async function withSync(book, cmd, args, run, reindex) {
   }
   const result = await run();
   if (WRITES.has(cmd)) {
-    try { sync(book.root, `larp ${cmd}${args.length ? `: ${args.join(' ').slice(0, 72)}` : ''}`); } catch (e) { note(locked(e) ? 'saved in the book. This agent may not use git there, so larp pushes it the next time it runs outside it. Nothing to fix.' : `saved locally, but sync failed: ${e.message}`); }
+    try { sync(book.root, `grimlaw ${cmd}${args.length ? `: ${args.join(' ').slice(0, 72)}` : ''}`); } catch (e) { note(locked(e) ? 'saved in the book. This agent may not use git there, so grimlaw pushes it the next time it runs outside it. Nothing to fix.' : `saved locally, but sync failed: ${e.message}`); }
   }
   return result;
 }

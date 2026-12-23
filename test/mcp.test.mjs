@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
-const home = mkdtempSync(join(tmpdir(), 'larp-mcp-'));
+const BIN = fileURLToPath(new URL('../bin/grimlaw.mjs', import.meta.url));
+const home = mkdtempSync(join(tmpdir(), 'grimlaw-mcp-'));
 const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', COPILOT_HOME: '', XDG_CONFIG_HOME: join(home, 'config') };
 const book = join(home, 'b');
 
@@ -33,16 +33,16 @@ test('mcp: handshake, tools, draft and capture; approving is not exposed', async
     { id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } },
     { method: 'notifications/initialized' },
     { id: 2, method: 'tools/list' },
-    { id: 3, method: 'tools/call', params: { name: 'larp_draft_law', arguments: { title: 'Calm not springy', domain: 'motion', rule: 'Sheets slide in with ease-out and no overshoot.', force: 'always', scope: 'universal', basis: 'taste' } } },
-    { id: 4, method: 'tools/call', params: { name: 'larp_capture', arguments: { said: 'too bouncy', shown: 'toast with a spring', title: 'Toast spring', verdict: 'reject', law: 'motion.calm-not-springy' } } },
-    { id: 5, method: 'tools/call', params: { name: 'larp_find', arguments: { query: 'bounce overshoot' } } },
-    { id: 6, method: 'tools/call', params: { name: 'larp_approve', arguments: { ids: ['motion.calm-not-springy'] } } },
+    { id: 3, method: 'tools/call', params: { name: 'grimlaw_draft_law', arguments: { title: 'Calm not springy', domain: 'motion', rule: 'Sheets slide in with ease-out and no overshoot.', force: 'always', scope: 'universal', basis: 'taste' } } },
+    { id: 4, method: 'tools/call', params: { name: 'grimlaw_capture', arguments: { said: 'too bouncy', shown: 'toast with a spring', title: 'Toast spring', verdict: 'reject', law: 'motion.calm-not-springy' } } },
+    { id: 5, method: 'tools/call', params: { name: 'grimlaw_find', arguments: { query: 'bounce overshoot' } } },
+    { id: 6, method: 'tools/call', params: { name: 'grimlaw_approve', arguments: { ids: ['motion.calm-not-springy'] } } },
     { id: 7, method: 'nope' },
   ]);
-  assert.equal(r.get(1).result.serverInfo.name, 'larp');
+  assert.equal(r.get(1).result.serverInfo.name, 'grimlaw');
   const names = r.get(2).result.tools.map((t) => t.name);
-  assert.ok(names.includes('larp_brief') && names.includes('larp_capture'));
-  assert.ok(!names.includes('larp_approve') && !names.includes('larp_retire'));
+  assert.ok(names.includes('grimlaw_brief') && names.includes('grimlaw_capture'));
+  assert.ok(!names.includes('grimlaw_approve') && !names.includes('grimlaw_retire'));
   assert.match(r.get(3).result.content[0].text, /Drafted motion\.calm-not-springy/);
   assert.match(readFileSync(join(book, 'atoms/laws/motion/calm-not-springy.md'), 'utf8'), /status: draft[\s\S]*Sheets slide in/);
   assert.match(r.get(4).result.content[0].text, /Linked/);

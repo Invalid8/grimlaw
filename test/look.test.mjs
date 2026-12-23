@@ -5,8 +5,8 @@ import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { look } from '../src/look.mjs';
 
-test('larp look shows a page at phone and desktop sizes, light and dark', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'larp-look-test-')), page = join(dir, 'page.html');
+test('grimlaw look shows a page at phone and desktop sizes, light and dark', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'grimlaw-look-test-')), page = join(dir, 'page.html');
   writeFileSync(page, '<style>body{background:#fff}@media (prefers-color-scheme:dark){body{background:#000}}</style><p>hello');
   let shots;
   try { shots = await look(page, { out: join(dir, 'shots') }); } catch (e) { if (/No Chrome/.test(e.message)) return t.skip('no browser on this machine'); throw e; }
@@ -15,8 +15,8 @@ test('larp look shows a page at phone and desktop sizes, light and dark', async 
   assert.notDeepEqual(readFileSync(shots[0]), readFileSync(shots[1]));
 });
 
-test('larp look sees screens behind clicks, filled with test data for the look only', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'larp-look-test-')), page = join(dir, 'app.html'), data = join(dir, 'data.json');
+test('grimlaw look sees screens behind clicks, filled with test data for the look only', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'grimlaw-look-test-')), page = join(dir, 'app.html'), data = join(dir, 'data.json');
   writeFileSync(page, '<body><script>const n=JSON.parse(localStorage.getItem("groups")||"[]").length;document.body.style.background=location.hash==="#/group"&&n?"#f00":"#fff"</script>');
   writeFileSync(data, JSON.stringify({ groups: [{ name: 'Trip' }] }));
   let shots;
@@ -28,7 +28,7 @@ test('larp look sees screens behind clicks, filled with test data for the look o
 });
 
 test('a phone screenshot is a phone, as long as the page, and a page that is not there is an error', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'larp-look-test-')), page = join(dir, 'page.html');
+  const dir = mkdtempSync(join(tmpdir(), 'grimlaw-look-test-')), page = join(dir, 'page.html');
   writeFileSync(page, '<meta name="viewport" content="width=device-width"><body style="margin:0;height:2000px"><script>document.body.style.background = innerWidth === 390 ? "#0f0" : "#f00"</script>');
   let shots;
   try { shots = await look(page, { out: join(dir, 'shots') }); } catch (e) { if (/No Chrome/.test(e.message)) return t.skip('no browser on this machine'); throw e; }

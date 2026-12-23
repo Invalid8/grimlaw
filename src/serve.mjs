@@ -13,24 +13,24 @@ import { bookData, renderView, withServer } from './view.mjs';
 import { withSync } from './sync.mjs';
 
 const OWNER_COMMANDS = new Set(['approve', 'retire', 'set', 'link', 'unlink', 'supersede']);
-const SRC = fileURLToPath(new URL('./', import.meta.url)), BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
+const SRC = fileURLToPath(new URL('./', import.meta.url)), BIN = fileURLToPath(new URL('../bin/grimlaw.mjs', import.meta.url));
 const VIEW_DIR = fileURLToPath(new URL('./view/', import.meta.url));
 const VIEW_SOURCES = [...['view', 'shelf', 'pack', 'problems', 'brief', 'search', 'book-roles'].map((n) => fileURLToPath(new URL(`./${n}.mjs`, import.meta.url))), ...readdirSync(VIEW_DIR).map((n) => join(VIEW_DIR, n))];
 
 function bookStamp(root) {
-  const files = [...walk(join(root, 'atoms')), join(root, 'larp.json'), join(root, 'nerves.json'), join(root, 'views', 'book.html'), ...VIEW_SOURCES];
+  const files = [...walk(join(root, 'atoms')), join(root, 'grimlaw.json'), join(root, 'nerves.json'), join(root, 'views', 'book.html'), ...VIEW_SOURCES];
   return files.map((f) => { try { const s = statSync(f); return `${f}:${s.mtimeMs}:${s.size}`; } catch { return `${f}:-`; } }).join('\n');
 }
 
 export function createBookServer(opts) {
   const root = opts.book ? resolve(opts.book) : opts.local ? null : findBookRoot();
   if (!root && !opts.local) throw new Error('Run this inside a book, or pass --book <path>.');
-  const token = opts.token || process.env.LARP_TOKEN || '';
-  const ownerToken = opts.ownerToken || process.env.LARP_OWNER_TOKEN || '';
+  const token = opts.token || process.env.GRIMLAW_TOKEN || '';
+  const ownerToken = opts.ownerToken || process.env.GRIMLAW_OWNER_TOKEN || '';
   const same = (a, b) => !!a && !!b && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
   const cookie = (req, name) => decodeURIComponent((req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`))?.[1] || '');
-  const isOwner = (req) => same(cookie(req, 'larp_owner') || req.headers['x-larp-owner'] || '', ownerToken);
-  const isAgent = (req) => !token || same((req.headers.authorization || '').replace(/^Bearer\s+/i, '') || cookie(req, 'larp_token'), token);
+  const isOwner = (req) => same(cookie(req, 'grimlaw_owner') || req.headers['x-grimlaw-owner'] || '', ownerToken);
+  const isAgent = (req) => !token || same((req.headers.authorization || '').replace(/^Bearer\s+/i, '') || cookie(req, 'grimlaw_token'), token);
   const send = (res, status, type, body, headers = {}) => { res.writeHead(status, { 'content-type': type, ...headers }); res.end(body); };
   const sendJson = (res, status, value, headers) => send(res, status, 'application/json', JSON.stringify(value), headers);
   const readJson = async (req) => { let raw = ''; for await (const chunk of req) raw += chunk; return JSON.parse(raw); };
@@ -54,7 +54,7 @@ export function createBookServer(opts) {
     return read.get(book.root);
   }
 
-  const blank = { root: STATE_DIR, role: 'personal', config: {}, nerves: {}, name: 'larp' };
+  const blank = { root: STATE_DIR, role: 'personal', config: {}, nerves: {}, name: 'grimlaw' };
   function create({ owner, folder, teach }) {
     const name = String(owner || '').trim(), where = String(folder || '').trim(), dir = expand(where);
     if (!name) throw new Error('Say whose taste the book holds.');
@@ -105,7 +105,7 @@ export function createBookServer(opts) {
     };
   }
   const rootOf = (id) => { const b = shelf(root).find((x) => x.id === id); if (!b) throw new Error('that book is not on your list any more'); return b.root; };
-  const ownedByOther = (from) => { const path = expand(from); return !shelf().some((b) => same(b.root, path)) && existsSync(join(path, 'larp.json')) && openBook(path).config.owner !== (root && openBook(root).config.owner); };
+  const ownedByOther = (from) => { const path = expand(from); return !shelf().some((b) => same(b.root, path)) && existsSync(join(path, 'grimlaw.json')) && openBook(path).config.owner !== (root && openBook(root).config.owner); };
   const SHELF = {
     create,
     adopt: ({ id, rule }) => { const mine = shelf(root).find((b) => (root ? same(b.root, root) : b.role === 'personal')); return writing(mine, 'adopt', [rule], () => commands.adopt([`${id}:${rule}`], { book: mine.root })); },
@@ -135,7 +135,7 @@ export function createBookServer(opts) {
   return createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/health') return sendJson(res, 200, { ok: true });
-    const handoff = [['token', 'larp_token', token], ['owner', 'larp_owner', ownerToken]].filter(([q, , secret]) => same(url.searchParams.get(q) || '', secret));
+    const handoff = [['token', 'grimlaw_token', token], ['owner', 'grimlaw_owner', ownerToken]].filter(([q, , secret]) => same(url.searchParams.get(q) || '', secret));
     if (req.method === 'GET' && handoff.length) {
       const cookies = handoff.map(([, name, secret]) => `${name}=${encodeURIComponent(secret)}; HttpOnly; SameSite=Strict; Path=/`);
       return send(res, 303, 'text/plain', '', { location: url.pathname, 'set-cookie': cookies });
@@ -163,13 +163,13 @@ export function createBookServer(opts) {
       };
       if (req.method === 'GET' && path === '/api/me') return sendJson(res, 200, { owner });
       if (req.method === 'POST' && path === '/api/act') {
-        if (!owner) return sendJson(res, 403, { error: 'Only the owner can decide. Open the link larp view printed.' });
+        if (!owner) return sendJson(res, 403, { error: 'Only the owner can decide. Open the link grimlaw view printed.' });
         if (!mine) return sendJson(res, 403, { error: `This book comes from ${book.source}. Change it there.` });
         try { return sendJson(res, 200, { ok: true, text: await act(here, (await body()).steps) }); }
         catch (e) { return sendJson(res, 400, { error: e.message }); }
       }
       if (['/api/preview', '/api/start', '/api/law'].includes(path)) {
-        if (!keeper || !mine || book === blank) return sendJson(res, 403, { error: 'Only the owner can do this. Open the app with larp open on your own computer.' });
+        if (!keeper || !mine || book === blank) return sendJson(res, 403, { error: 'Only the owner can do this. Open the app with grimlaw open on your own computer.' });
         try {
           if (path === '/api/preview') {
             const ask = Object.fromEntries(url.searchParams);
@@ -185,7 +185,7 @@ export function createBookServer(opts) {
         } catch (e) { return sendJson(res, 400, { error: e.code === 'ENOENT' ? `There is nothing at ${tilde(e.path || '')}.` : e.message }); }
       }
       if (['/api/books', '/api/browse', '/api/news'].includes(path)) {
-        if (!keeper) return sendJson(res, 403, { error: 'Only the owner can do this. Open the app with larp open on your own computer.' });
+        if (!keeper) return sendJson(res, 403, { error: 'Only the owner can do this. Open the app with grimlaw open on your own computer.' });
         try {
           if (path === '/api/news') { const [b] = fromGit(rootOf(url.searchParams.get('id'))); if (!b) throw new Error('That book did not come from git.'); const { to, same: upToDate, added, changed, gone } = peekUpdate(b); return sendJson(res, 200, { to, same: upToDate, added, changed, gone }); }
           if (path === '/api/browse') return sendJson(res, 200, browseFiles(url.searchParams.get('for'), url.searchParams.get('path') || ''));
@@ -212,14 +212,14 @@ export function createBookServer(opts) {
 export function serve(opts) {
   const host = opts.host || '127.0.0.1';
   const port = +(opts.port || process.env.PORT || 7337);
-  const token = opts.token || process.env.LARP_TOKEN || '';
-  if (!token && host !== '127.0.0.1' && host !== 'localhost') throw new Error('Refusing to serve beyond this machine without a token. Pass --token or set LARP_TOKEN.');
+  const token = opts.token || process.env.GRIMLAW_TOKEN || '';
+  if (!token && host !== '127.0.0.1' && host !== 'localhost') throw new Error('Refusing to serve beyond this machine without a token. Pass --token or set GRIMLAW_TOKEN.');
   const server = createBookServer({ ...opts, ownerToken: opts['owner-token'] });
-  server.listen(port, host, () => process.stderr.write(`larp: serving at http://${host}:${port}  (MCP at /mcp${token ? ', token required' : ''}${opts['owner-token'] || process.env.LARP_OWNER_TOKEN ? ', owner key set' : ''})\n`));
+  server.listen(port, host, () => process.stderr.write(`grimlaw: serving at http://${host}:${port}  (MCP at /mcp${token ? ', token required' : ''}${opts['owner-token'] || process.env.GRIMLAW_OWNER_TOKEN ? ', owner key set' : ''})\n`));
   return server;
 }
 
-const stateOf = (root) => (root ? join(root, '.larp') : STATE_DIR);
+const stateOf = (root) => (root ? join(root, '.grimlaw') : STATE_DIR);
 function ownerKey(root) {
   const file = join(stateOf(root), 'owner-key');
   if (!existsSync(file)) {
@@ -265,10 +265,10 @@ export async function openApp(opts) {
     rmSync(runningFile(root), { force: true });
     spawn(process.execPath, [BIN, 'view', '--server', ...(root ? ['--book', root] : []), ...(opts.port ? ['--port', String(opts.port)] : [])], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
     for (let i = 0; i < 100 && !(now = running()); i++) await new Promise((r) => setTimeout(r, 50));
-    if (!now) throw new Error('The app did not start. Run larp view to see why.');
+    if (!now) throw new Error('The app did not start. Run grimlaw view to see why.');
   }
   if (!opts['no-open']) browse(`http://localhost:${now.port}/?owner=${ownerKey(root)}`);
-  console.log(`The ${root ? 'book' : 'app'} is ${opts['no-open'] ? 'running' : 'open in the browser'} at http://localhost:${now.port}/ and keeps running in the background. larp close stops it.`);
+  console.log(`The ${root ? 'book' : 'app'} is ${opts['no-open'] ? 'running' : 'open in the browser'} at http://localhost:${now.port}/ and keeps running in the background. grimlaw close stops it.`);
 }
 
 // An app started before there was a book keeps its state outside the book it made.

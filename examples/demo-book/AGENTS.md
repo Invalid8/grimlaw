@@ -1,21 +1,21 @@
-# This is a larp book: instructions for any agent
+# This is a grimlaw book: instructions for any agent
 
-This folder is Ada's skill book, kept with larp (Learned Agent Reasoning Patterns). It holds how Ada judges work: rules (laws), the moments that taught them (cases), the questions asked when judging (lenses), researched knowledge and reference works. It grows every time Ada praises or rejects something. Read this whole file before you use it.
+This folder is Ada's skill book, kept with grimlaw. It holds how Ada judges work: rules (laws), the moments that taught them (cases), the questions asked when judging (lenses), researched knowledge and reference works. It grows every time Ada praises or rejects something. Read this whole file before you use it.
 
-You only need a shell and Node 18 or later: `npx @larp/cli <command>`, or `larp <command>` once it is installed (`npm i -g @larp/cli`).
+You only need a shell and Node 18 or later: `npx grimlaw <command>`, or `grimlaw <command>` once it is installed (`npm i -g grimlaw`).
 
 ## Before any task the book covers
 
-1. Run `larp brief "<the task in plain words>"` and read all of it.
-2. Follow the laws. Where one is close to what you are making, run `larp show <id>` and read it in full, including the case it came from.
+1. Run `grimlaw brief "<the task in plain words>"` and read all of it.
+2. Follow the laws. Where one is close to what you are making, run `grimlaw show <id>` and read it in full, including the case it came from.
 3. Before you show Ada anything, check your work against every lens in the brief and fix what fails. Lenses tagged `always` apply to every task.
 
-Use `larp find <words>` to look things up mid-task.
+Use `grimlaw find <words>` to look things up mid-task.
 
 ## How strong is a law
 
 - **force**: `never` and `always` are hard rules; `default` holds unless you have a stated reason; `maybe` is worth trying; `spec` is an approved design for one project, so copy it there and nowhere else.
-- **scope**: `universal`, a medium listed in `larp.json`, or `project:<Name>`. Briefs leave out other projects' laws and play down other media's.
+- **scope**: `universal`, a medium listed in `grimlaw.json`, or `project:<Name>`. Briefs leave out other projects' laws and play down other media's.
 - **basis**: `taste` (Ada's own judgement), `consensus` (industry practice) or `both`. For Ada's work, taste wins when the two disagree; say so when it happens.
 
 A narrow law that overrides a general one links to it with `exception_to`; a newer law that changes part of an older one uses `amends`.
@@ -24,23 +24,23 @@ A narrow law that overrides a general one links to it with `exception_to`; a new
 
 Do this the same day.
 
-1. Capture the case in their exact words: `larp capture --said "exact words" --shown "what they were looking at" --verdict praise|reject --project <Project> [--law <id>] <short title>`. Then fill in `## Change` and `## Lesson` in the new file.
-2. If an existing law already says it (`larp find`), pass `--law <id>` so the case strengthens that law.
-3. Otherwise draft a law: `larp new law --domain <domain> --force <f> --scope <s> --basis <b> <title>`. A law written by an agent stays `status: draft` until Ada agrees.
-4. Keep project facts (a product's colours, fonts, components) in a `spec` law scoped to that project. Never put them in a universal law; `larp check` warns when it sees one.
+1. Capture the case in their exact words: `grimlaw capture --said "exact words" --shown "what they were looking at" --verdict praise|reject --project <Project> [--law <id>] <short title>`. Then fill in `## Change` and `## Lesson` in the new file.
+2. If an existing law already says it (`grimlaw find`), pass `--law <id>` so the case strengthens that law.
+3. Otherwise draft a law: `grimlaw new law --domain <domain> --force <f> --scope <s> --basis <b> <title>`. A law written by an agent stays `status: draft` until Ada agrees.
+4. Keep project facts (a product's colours, fonts, components) in a `spec` law scoped to that project. Never put them in a universal law; `grimlaw check` warns when it sees one.
 5. When taste changes, write a new atom with `supersedes`, and set `superseded_by` on the old one. Never delete an atom.
-6. Run `larp index`, `larp check` and `larp eval`, then commit.
+6. Run `grimlaw index`, `grimlaw check` and `grimlaw eval`, then commit.
 
 ## When you learn something from research
 
-Use `larp new knowledge --domain <shelf> <title>` with `## In short`, `## Detail`, `## For the owner` and `## Sources`, plus `sources:` and `confidence: high|medium|low` in the header. Never present research as Ada's taste.
+Use `grimlaw new knowledge --domain <shelf> <title>` with `## In short`, `## Detail`, `## For the owner` and `## Sources`, plus `sources:` and `confidence: high|medium|low` in the header. Never present research as Ada's taste.
 
 ## When a search misses
 
-Add the missing words to the right concept in `nerves.json`, add the query to `evals/queries.json`, and check that `larp eval` did not drop.
+Add the missing words to the right concept in `nerves.json`, add the query to `evals/queries.json`, and check that `grimlaw eval` did not drop.
 
 ## Writing atoms
 
 - One idea per file, in plain words. A law says what to do, not only what to avoid.
 - Quote people exactly; never invent or tidy a quote.
-- `views/` is generated by `larp index`. Never edit it.
+- `views/` is generated by `grimlaw index`. Never edit it.

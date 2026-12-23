@@ -9,7 +9,7 @@ import { compareAtoms, isSame } from './pack.mjs';
 const HOME = homedir();
 export const expand = (p) => resolve(p.trim().replace(/^~(?=$|[\\/])/, HOME));
 export const tilde = (p) => (p === HOME || p.startsWith(HOME + sep) ? `~${p.slice(HOME.length)}` : p);
-const isBook = (root) => existsSync(join(root, 'larp.json'));
+const isBook = (root) => existsSync(join(root, 'grimlaw.json'));
 const roleOf = (as) => { if (!Object.hasOwn(ROLES, as)) throw new Error(`--as must be ${Object.keys(ROLES).join('|')}`); return as; };
 const GIT_URL = /^(github:|gitlab:|https?:\/\/|file:\/\/|git@|ssh:\/\/)/;
 
@@ -57,7 +57,7 @@ export function addBook(from, as) {
   const where = from.trim();
   if (!GIT_URL.test(where)) {
     const root = expand(where);
-    if (!isBook(root)) throw new Error(`${tilde(root)} is not a larp book (it has no larp.json)`);
+    if (!isBook(root)) throw new Error(`${tilde(root)} is not a grimlaw book (it has no grimlaw.json)`);
     const role = as || readRegistry().books.find((b) => same(b.path, root))?.as || 'personal';
     change((books) => books.filter((b) => !same(b.path, root)).concat({ path: root, as: role }));
     return { root, as: role };
@@ -66,7 +66,7 @@ export function addBook(from, as) {
   const root = join(PACKS_DIR, source.replace(/\.git$/, '').split(/[\\/:]/).slice(-2).join('-'));
   mkdirSync(PACKS_DIR, { recursive: true });
   git(where, existsSync(root) ? ['-C', root, 'pull', '--ff-only', '-q'] : ['clone', '--depth', '1', '-q', source, root]);
-  if (!isBook(root)) throw new Error(`${source} has no larp.json at its root, so it isn't a larp book`);
+  if (!isBook(root)) throw new Error(`${source} has no grimlaw.json at its root, so it isn't a grimlaw book`);
   change((books) => books.filter((b) => !same(b.path, root)).concat({ path: root, as: as || 'pack', source }));
   return { root, as: as || 'pack', source };
 }
@@ -92,10 +92,10 @@ export function peekUpdate(b) {
   git(b.source, ['-C', b.path, 'fetch', '--depth', '1', '-q', 'origin', 'HEAD']);
   const to = ask(b.path, 'rev-parse', 'FETCH_HEAD');
   if (to === ask(b.path, 'rev-parse', 'HEAD')) return { ...b, to, same: true, added: [], changed: [], gone: [] };
-  const next = mkdtempSync(join(tmpdir(), 'larp-next-'));
+  const next = mkdtempSync(join(tmpdir(), 'grimlaw-next-'));
   try {
     git(b.source, ['-C', b.path, 'worktree', 'add', '--detach', '-f', '-q', next, to]);
-    if (!isBook(next)) throw new Error(`The newest version of ${b.source} is not a larp book any more. You keep the one you have.`);
+    if (!isBook(next)) throw new Error(`The newest version of ${b.source} is not a grimlaw book any more. You keep the one you have.`);
     const diff = compareAtoms(atomsAt(b.path), atomsAt(next));
     return { ...b, to, same: isSame(diff), ...diff };
   } finally {
@@ -123,7 +123,7 @@ const FINDERS = {
   skill: { is: (p) => isSkill(p) || (/SKILL\.md$/i.test(p) && isFile(p)), found: () => [...agentHomes, ...nearby().map((d) => join(d, '.claude'))].flatMap((d) => folders(join(d, 'skills'))).filter(isSkill) },
 };
 
-// What the app shows when you pick something from this computer: what larp already found, and the folder you are typing.
+// What the app shows when you pick something from this computer: what grimlaw already found, and the folder you are typing.
 export function browse(kind, typed) {
   const finder = FINDERS[kind];
   if (!finder) throw new Error('unknown kind');

@@ -9,14 +9,14 @@ import { fileURLToPath } from 'node:url';
 import { createBookServer } from '../src/serve.mjs';
 import { appSource } from '../src/view.mjs';
 
-const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
-const home = mkdtempSync(join(tmpdir(), 'larp-view-'));
+const BIN = fileURLToPath(new URL('../bin/grimlaw.mjs', import.meta.url));
+const home = mkdtempSync(join(tmpdir(), 'grimlaw-view-'));
 const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', COPILOT_HOME: '', XDG_CONFIG_HOME: join(home, 'config') };
-const larp = (cwd, ...args) => execFileSync('node', [BIN, ...args], { cwd, env, encoding: 'utf8' });
+const grimlaw = (cwd, ...args) => execFileSync('node', [BIN, ...args], { cwd, env, encoding: 'utf8' });
 
 test('the book page is rebuilt only when the book changed', async () => {
   const book = join(home, 'ada');
-  larp(home, 'init', book, '--owner', 'Ada');
+  grimlaw(home, 'init', book, '--owner', 'Ada');
   const server = createBookServer({ book });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const page = () => fetch(`http://127.0.0.1:${server.address().port}/`).then((r) => r.text());
@@ -26,7 +26,7 @@ test('the book page is rebuilt only when the book changed', async () => {
     const first = built();
     await page();
     assert.equal(built(), first);
-    larp(book, 'new', 'law', '--domain', 'motion', 'Slide sheets from their edge');
+    grimlaw(book, 'new', 'law', '--domain', 'motion', 'Slide sheets from their edge');
     assert.match(await page(), /Slide sheets from their edge/);
     assert.notEqual(built(), first);
   } finally { server.close(); }
@@ -90,17 +90,17 @@ test('the graph joins laws, cases and lenses by their real links, with no two do
   for (const [i, a] of nodes.entries()) for (const b of nodes.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r, `${a.id} overlaps ${b.id}`);
 });
 
-test('the Brief page gives word for word what larp brief gives an agent', async () => {
+test('the Brief page gives word for word what grimlaw brief gives an agent', async () => {
   const book = fileURLToPath(new URL('../examples/demo-book', import.meta.url));
   const copy = join(home, 'demo');
   cpSync(book, copy, { recursive: true });
-  larp(copy, 'capture', '--said', 'this bounce is too much', '--shown', 'a sheet that bounces in', 'Sheet bounce');
-  larp(copy, 'new', 'law', '--domain', 'motion', 'Sheets never bounce');
-  larp(copy, 'index');
+  grimlaw(copy, 'capture', '--said', 'this bounce is too much', '--shown', 'a sheet that bounces in', 'Sheet bounce');
+  grimlaw(copy, 'new', 'law', '--domain', 'motion', 'Sheets never bounce');
+  grimlaw(copy, 'index');
   const page = readFileSync(join(copy, 'views', 'book.html'), 'utf8');
-  const app = openApp(page.match(/<script id="larp-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+  const app = openApp(page.match(/<script id="grimlaw-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
   for (const task of ['onboarding transitions for a mobile app', 'a sheet that bounces in', 'settings page for Orbit', 'zzqx']) {
-    assert.equal(`${app.briefOf(task).text}\n`, larp(copy, 'brief', '--book', copy, task));
+    assert.equal(`${app.briefOf(task).text}\n`, grimlaw(copy, 'brief', '--book', copy, task));
   }
   const { text } = app.briefOf('a sheet that bounces in');
   assert.match(text, /Sheet bounce \(case\.[^)]+\): (rejected: )?“this bounce is too much”/);
@@ -128,10 +128,10 @@ test('the app lists your books, switches between them, and only its owner can', 
   run('init', join(at, 'crew'), '--owner', 'Crew', '--name', 'The crew', '--as', 'team');
   const child = spawn('node', [BIN, 'view', '--server', '--port', '0', '--book', join(at, 'mine')], { env: here, stdio: 'ignore' });
   try {
-    const running = join(at, 'mine', '.larp', 'view.json');
+    const running = join(at, 'mine', '.grimlaw', 'view.json');
     for (let i = 0; i < 200 && !existsSync(running); i++) await new Promise((r) => setTimeout(r, 50));
     const base = `http://127.0.0.1:${JSON.parse(readFileSync(running, 'utf8')).port}`;
-    const cookie = `larp_owner=${readFileSync(join(at, 'mine', '.larp', 'owner-key'), 'utf8')}`;
+    const cookie = `grimlaw_owner=${readFileSync(join(at, 'mine', '.grimlaw', 'owner-key'), 'utf8')}`;
     const get = (path, headers = { cookie }) => fetch(base + path, { headers });
     const send = (job) => fetch(`${base}/api/books`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(job) }).then(async (r) => ({ status: r.status, ...await r.json() }));
 
@@ -147,7 +147,7 @@ test('the app lists your books, switches between them, and only its owner can', 
     assert.equal((await send({ do: 'add', from: join(at, 'nowhere') })).status, 400);
     assert.equal((await send({ do: 'constructor' })).status, 400);
     assert.deepEqual((await send({ do: 'remove', id: 'the-crew' })).books.map((b) => b.id), ['mine']);
-    assert.ok(existsSync(join(at, 'crew', 'larp.json')));
+    assert.ok(existsSync(join(at, 'crew', 'grimlaw.json')));
 
     assert.equal((await get('/api/books', {})).status, 403);
     assert.equal((await get('/api/browse?for=book&path=', {})).status, 403);
@@ -160,13 +160,13 @@ test('with no book yet the app makes one, then previews and imports a rules file
   const at = join(home, 'first'), here = { ...env, HOME: at, USERPROFILE: at, XDG_CONFIG_HOME: join(at, 'config'), XDG_DATA_HOME: join(at, 'data') };
   mkdirSync(at);
   const rules = join(at, 'CLAUDE.md');
-  writeFileSync(rules, '# Motion\r\n\r\n- **Never bounce.** Ease out. (Orbit, 2 Nov 2026: "too springy")\r\n- Always answer a press at once.\r\n\r\n<!-- larp:start -->\r\n- Run larp brief first.\r\n<!-- larp:end -->\r\n');
+  writeFileSync(rules, '# Motion\r\n\r\n- **Never bounce.** Ease out. (Orbit, 2 Nov 2026: "too springy")\r\n- Always answer a press at once.\r\n\r\n<!-- grimlaw:start -->\r\n- Run grimlaw brief first.\r\n<!-- grimlaw:end -->\r\n');
   const child = spawn('node', [BIN, 'view', '--server', '--port', '0'], { cwd: at, env: here, stdio: 'ignore' });
   try {
-    const running = join(at, 'data', 'larp', 'view.json');
+    const running = join(at, 'data', 'grimlaw', 'view.json');
     for (let i = 0; i < 200 && !existsSync(running); i++) await new Promise((r) => setTimeout(r, 50));
     const base = `http://127.0.0.1:${JSON.parse(readFileSync(running, 'utf8')).port}`;
-    const cookie = `larp_owner=${readFileSync(join(at, 'data', 'larp', 'owner-key'), 'utf8')}`;
+    const cookie = `grimlaw_owner=${readFileSync(join(at, 'data', 'grimlaw', 'owner-key'), 'utf8')}`;
     const get = (path) => fetch(base + path, { headers: { cookie }, redirect: 'manual' });
     const send = (path, job, headers = { cookie }) => fetch(base + path, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(job) });
 

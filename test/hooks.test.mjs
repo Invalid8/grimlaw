@@ -6,35 +6,35 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
-const home = mkdtempSync(join(tmpdir(), 'larp-hooks-'));
+const BIN = fileURLToPath(new URL('../bin/grimlaw.mjs', import.meta.url));
+const home = mkdtempSync(join(tmpdir(), 'grimlaw-hooks-'));
 const env = { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: '', COPILOT_HOME: '', XDG_CONFIG_HOME: join(home, 'config'), CLAUDE_CONFIG_DIR: join(home, 'claude') };
-const larp = (args, input) => execFileSync('node', [BIN, ...args], { cwd: home, env, encoding: 'utf8', input });
+const grimlaw = (args, input) => execFileSync('node', [BIN, ...args], { cwd: home, env, encoding: 'utf8', input });
 
 test('the prompt hook speaks only for reactions, and never fails', () => {
-  larp(['init', join(home, 'book'), '--owner', 'Ada']);
-  const out = larp(['hook', 'prompt'], JSON.stringify({ prompt: 'the header feels too heavy on the left' }));
+  grimlaw(['init', join(home, 'book'), '--owner', 'Ada']);
+  const out = grimlaw(['hook', 'prompt'], JSON.stringify({ prompt: 'the header feels too heavy on the left' }));
   const ctx = JSON.parse(out).hookSpecificOutput;
   assert.equal(ctx.hookEventName, 'UserPromptSubmit');
-  assert.match(ctx.additionalContext, /Ada may be reacting[\s\S]*larp capture --book ".*book"/);
-  assert.equal(larp(['hook', 'prompt'], JSON.stringify({ prompt: 'run the tests and push the branch' })), '');
-  assert.equal(larp(['hook', 'prompt'], JSON.stringify({ prompt: '/review the sidebar' })), '');
-  assert.equal(larp(['hook', 'prompt'], 'not json'), '');
+  assert.match(ctx.additionalContext, /Ada may be reacting[\s\S]*grimlaw capture --book ".*book"/);
+  assert.equal(grimlaw(['hook', 'prompt'], JSON.stringify({ prompt: 'run the tests and push the branch' })), '');
+  assert.equal(grimlaw(['hook', 'prompt'], JSON.stringify({ prompt: '/review the sidebar' })), '');
+  assert.equal(grimlaw(['hook', 'prompt'], 'not json'), '');
 });
 
 test('hooks install and remove keep the rest of the settings', () => {
   const file = join(home, 'claude', 'settings.json');
   mkdirSync(join(home, 'claude'), { recursive: true });
   writeFileSync(file, JSON.stringify({ theme: 'dark', hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'other' }] }] } }));
-  assert.match(larp(['hooks']), /Not installed/);
-  larp(['hooks', 'install']);
-  larp(['hooks', 'install']);
+  assert.match(grimlaw(['hooks']), /Not installed/);
+  grimlaw(['hooks', 'install']);
+  grimlaw(['hooks', 'install']);
   let s = JSON.parse(readFileSync(file, 'utf8'));
   assert.equal(s.theme, 'dark');
   assert.equal(s.hooks.UserPromptSubmit.length, 2);
-  assert.match(s.hooks.UserPromptSubmit[1].hooks[0].command, /larp\.mjs" hook prompt$/);
-  assert.match(larp(['hooks']), /Installed/);
-  larp(['hooks', 'remove']);
+  assert.match(s.hooks.UserPromptSubmit[1].hooks[0].command, /grimlaw\.mjs" hook prompt$/);
+  assert.match(grimlaw(['hooks']), /Installed/);
+  grimlaw(['hooks', 'remove']);
   s = JSON.parse(readFileSync(file, 'utf8'));
   assert.deepEqual(s, { theme: 'dark', hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'other' }] }] } });
 });

@@ -27,7 +27,7 @@ const quotesIn = (s) => [...s.matchAll(/"([^"\n]{2,})"|“([^”\n]{2,})”/g)].
 export const readText = (path) => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 export const importRules = (path, opts) => rulesIn(readText(path), opts);
 export function rulesIn(text, { domain: fixedDomain } = {}) {
-  const src = text.replace(/<!-- larp:start[\s\S]*?<!-- larp:end -->/, '').replace(/```[\s\S]*?```/g, '');
+  const src = text.replace(/<!-- grimlaw:start[\s\S]*?<!-- grimlaw:end -->/, '').replace(/```[\s\S]*?```/g, '');
   const items = [];
   let domain = fixedDomain || 'general', cur = null;
   const flush = () => { if (cur && cur.text.trim()) items.push(cur); cur = null; };

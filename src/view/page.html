@@ -9,11 +9,11 @@
 {{STYLE}}</style>
 </head>
 <body>
-<div class="app" x-data="larp" x-cloak @keydown.window="key($event)" @click="nav($event)">
+<div class="app" x-data="grimlaw" x-cloak @keydown.window="key($event)" @click="nav($event)">
 
   <header class="bar" :hidden="mode !== home">
     <div class="bar-side">
-      <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
+      <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">grimlaw</span></div>
     </div>
     <div class="bar-center">
       <button class="switcher book-btn" popovertarget="books" style="anchor-name:--book-bar" :disabled="!local" @click="$refs.books.style.setProperty('--from', '--book-bar')"><span class="owner" x-text="book.title[0].toUpperCase()"></span><span class="name" x-text="book.title"></span><template x-if="local"><svg class="i chev" width="14" height="14" viewBox="0 0 24 24" x-icon="'chevron-down'"></svg></template></button>
@@ -31,7 +31,7 @@
   <template x-if="reviewReady || mode === 'review'">
     <header class="bar" :hidden="mode !== 'review'">
       <div class="bar-side">
-        <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
+        <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">grimlaw</span></div>
         <span class="slash">/</span><span class="focus-title">Review</span>
       </div>
       <div class="progress" x-show="progress.label">
@@ -45,7 +45,7 @@
   <template x-if="pageBar">
     <header class="bar">
       <div class="bar-side">
-        <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
+        <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">grimlaw</span></div>
         <span class="slash">/</span><span class="focus-title" x-text="pageBar"></span>
       </div>
       <button class="icon-btn outlined" @click="leave()" aria-label="Close (Esc)"><svg class="i" width="16" height="16" viewBox="0 0 24 24" x-icon="'x'"></svg></button>
@@ -55,7 +55,7 @@
   <template x-if="mode === 'edit'">
     <header class="bar">
       <div class="bar-side">
-        <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
+        <div class="lockup"><svg class="i" width="19" height="19" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">grimlaw</span></div>
         <span class="slash">/</span><span class="focus-title" x-text="edId ? 'Edit ' + (edAtom ? edAtom.kind : '') : 'Write a law'"></span>
       </div>
       <span class="save-state mono" x-text="`${edAtom ? edAtom.status : ''} · ${dirty ? 'unsaved' : 'no changes'}`"></span>
@@ -303,7 +303,7 @@
               </div>
             </template>
             <div class="spacer"></div>
-            <p class="note" :class="{ err: noteErr }" x-show="note || !owner" x-text="note || 'Opened as a file, so these buttons copy the command. Run larp view to decide here.'"></p>
+            <p class="note" :class="{ err: noteErr }" x-show="note || !owner" x-text="note || 'Opened as a file, so these buttons copy the command. Run grimlaw view to decide here.'"></p>
             <div class="d-actions">
               <button class="btn lg primary" :disabled="busy" @click="approve(a)">Approve <span class="key">A</span></button>
               <button class="btn lg" :disabled="busy" @click="retire(a)">Retire <span class="key">R</span></button>
@@ -335,7 +335,7 @@
                 </template>
               </div>
             </div>
-            <p class="note" :class="{ err: noteErr }" x-show="note || !owner" x-text="note || 'Opened as a file, so these choices copy the commands. Run larp view to decide here.'"></p>
+            <p class="note" :class="{ err: noteErr }" x-show="note || !owner" x-text="note || 'Opened as a file, so these choices copy the commands. Run grimlaw view to decide here.'"></p>
           </div>
         </template>
 
@@ -345,8 +345,8 @@
             <div class="section" x-show="v.said.length"><span class="mono">What you said</span><div class="said"><span class="q" x-text="run(v.said)"></span></div></div>
             <div class="section" x-show="v.shown"><span class="mono">What was on screen</span><div class="prose p17" x-html="v.shown"></div></div>
             <div class="spacer"></div>
-            <p class="note" x-text="note || 'No law holds this case yet. larp distill groups it with similar cases and finds or drafts its law.'"></p>
-            <div class="d-actions"><button class="btn lg" @click="copy('larp distill --write')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'copy'"></svg>Copy larp distill</button></div>
+            <p class="note" x-text="note || 'No law holds this case yet. grimlaw distill groups it with similar cases and finds or drafts its law.'"></p>
+            <div class="d-actions"><button class="btn lg" @click="copy('grimlaw distill --write')"><svg class="i" width="15" height="15" viewBox="0 0 24 24" x-icon="'copy'"></svg>Copy grimlaw distill</button></div>
           </div>
         </template>
       </section>
@@ -429,7 +429,7 @@
           </div>
         </section>
       </template>
-      <p class="note" role="status" :class="{ err: noteErr }" x-show="note || (problems.length && !owner)" x-text="note || 'Opened as a file. Run larp view to fix these here.'"></p>
+      <p class="note" role="status" :class="{ err: noteErr }" x-show="note || (problems.length && !owner)" x-text="note || 'Opened as a file. Run grimlaw view to fix these here.'"></p>
       <span class="mono ck-foot" x-text="`Checked just now · ${count('law')} laws · ${count('case')} cases`"></span>
     </main>
   </template>
@@ -438,12 +438,12 @@
     <main class="page welcome">
       <button class="icon-btn outlined w-close" x-show="!first" @click="leave()" aria-label="Close (Esc)"><svg class="i" width="16" height="16" viewBox="0 0 24 24" x-icon="'x'"></svg></button>
       <div class="w-head">
-        <div class="lockup"><svg class="i" width="22" height="22" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">larp</span></div>
+        <div class="lockup"><svg class="i" width="22" height="22" viewBox="0 0 24 24" x-icon="'book-marked'"></svg><span class="wordmark">grimlaw</span></div>
         <h1>Open your grimoire.</h1>
         <p>Every agent you work with will read it before it starts, and add to it when you react to its work.</p>
       </div>
       <div class="w-choices">
-        <template x-for="[then, icon, title, line, cmd] in [['import', 'file-input', 'Import a rules file', 'Start from the CLAUDE.md, AGENTS.md or .cursorrules you already have. Every rule becomes a draft you approve.', 'larp import'], ['absorb', 'sparkles', 'Absorb a skill', 'Take a skill in as drafts. See where it agrees with you and where it clashes.', 'larp absorb'], ['', 'pen-line', 'Start empty', 'Write your first law by hand, or let your agent capture it the next time you react.', 'larp new law']]" :key="title">
+        <template x-for="[then, icon, title, line, cmd] in [['import', 'file-input', 'Import a rules file', 'Start from the CLAUDE.md, AGENTS.md or .cursorrules you already have. Every rule becomes a draft you approve.', 'grimlaw import'], ['absorb', 'sparkles', 'Absorb a skill', 'Take a skill in as drafts. See where it agrees with you and where it clashes.', 'grimlaw absorb'], ['', 'pen-line', 'Start empty', 'Write your first law by hand, or let your agent capture it the next time you react.', 'grimlaw new law']]" :key="title">
           <button @click="askBook(then)"><span class="w-icon"><svg class="i" width="18" height="18" viewBox="0 0 24 24" x-icon="icon"></svg></span><span class="txt"><span class="t" x-text="title"></span><span class="s" x-text="line"></span></span><span class="mono desk-only" x-text="cmd"></span><svg class="i" width="16" height="16" viewBox="0 0 24 24" x-icon="'arrow-right'"></svg></button>
         </template>
       </div>
@@ -462,7 +462,7 @@
         </div>
       </template>
       <template x-if="st.plan && !st.plan.laws">
-        <div class="pl-none"><div class="empty-title" x-text="st.plan.have ? 'Your book already has all of it' : 'No rules found here'"></div><p class="empty-line" x-text="st.plan.have ? `All ${st.plan.have} rules in this file are in your book.` : 'larp reads list items and paragraphs. Pick another file that has some.'"></p></div>
+        <div class="pl-none"><div class="empty-title" x-text="st.plan.have ? 'Your book already has all of it' : 'No rules found here'"></div><p class="empty-line" x-text="st.plan.have ? `All ${st.plan.have} rules in this file are in your book.` : 'grimlaw reads list items and paragraphs. Pick another file that has some.'"></p></div>
       </template>
       <div class="pl-body" x-effect="paint($el, st.html)"></div>
       <p class="note err" x-show="note" x-text="note"></p>
@@ -551,8 +551,8 @@
     </template>
   </dialog>
 </div>
-<script id="larp-server" type="application/json">null</script>
-<script id="larp-data" type="application/json">{{DATA}}</script>
+<script id="grimlaw-server" type="application/json">null</script>
+<script id="grimlaw-data" type="application/json">{{DATA}}</script>
 <script>{{APP}}</script>
 <script>{{ALPINE}}</script>
 </body>

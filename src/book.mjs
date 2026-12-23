@@ -12,9 +12,9 @@ export const KIND_DIR = { law: 'laws', case: 'cases', lens: 'lenses', knowledge:
 
 const CONFIG_HOME = process.env.XDG_CONFIG_HOME || (process.platform === 'win32' ? process.env.APPDATA || join(homedir(), 'AppData', 'Roaming') : join(homedir(), '.config'));
 const DATA_HOME = process.env.XDG_DATA_HOME || (process.platform === 'win32' ? process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local') : join(homedir(), '.local', 'share'));
-const REGISTRY = join(CONFIG_HOME, 'larp', 'books.json');
-export const STATE_DIR = join(DATA_HOME, 'larp');
-export const PACKS_DIR = join(DATA_HOME, 'larp', 'packs');
+const REGISTRY = join(CONFIG_HOME, 'grimlaw', 'books.json');
+export const STATE_DIR = join(DATA_HOME, 'grimlaw');
+export const PACKS_DIR = join(DATA_HOME, 'grimlaw', 'packs');
 
 export function readRegistry() {
   return existsSync(REGISTRY) ? JSON.parse(readFileSync(REGISTRY, 'utf8')) : { books: [] };
@@ -31,7 +31,7 @@ export const registryPath = () => REGISTRY;
 export function findBookRoot(from = process.cwd()) {
   let dir = resolve(from);
   for (;;) {
-    if (existsSync(join(dir, 'larp.json'))) return dir;
+    if (existsSync(join(dir, 'grimlaw.json'))) return dir;
     const up = dirname(dir);
     if (up === dir) return null;
     dir = up;
@@ -39,7 +39,7 @@ export function findBookRoot(from = process.cwd()) {
 }
 
 export function openBook(root, role = 'personal', skip = []) {
-  const config = JSON.parse(readFileSync(join(root, 'larp.json'), 'utf8'));
+  const config = JSON.parse(readFileSync(join(root, 'grimlaw.json'), 'utf8'));
   const nervesPath = join(root, 'nerves.json');
   const nerves = existsSync(nervesPath) ? JSON.parse(readFileSync(nervesPath, 'utf8')) : {};
   return { root, role, skip, config, nerves, name: config.name || basename(root) };
@@ -51,7 +51,7 @@ export function resolveBooks({ book, stack } = {}) {
   const only = book && resolve(book.replace(/^~/, homedir()));
   if (only && !stack) return [openBook(only)];
   const here = only || findBookRoot();
-  const reg = readRegistry().books.filter((b) => existsSync(join(b.path, 'larp.json')));
+  const reg = readRegistry().books.filter((b) => existsSync(join(b.path, 'grimlaw.json')));
   const list = [];
   if (here) list.push(openBook(here, reg.find((b) => same(b.path, here))?.as || 'personal'));
   for (const b of reg) if (!b.off && !list.some((x) => same(x.root, b.path))) list.push(openBook(resolve(b.path), b.as, b.skip));

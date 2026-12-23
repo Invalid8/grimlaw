@@ -28,7 +28,7 @@ kind      law | case | lens | knowledge | reference
 status    draft (proposed by an agent) | approved (the owner agreed) | retired (kept for history)
 since     the date it became true. When taste changes, write a new atom and set superseded_by on the old one.
 force     laws only. never (hard no) | always (hard rule) | default (holds unless there is a reason) | maybe (worth trying) | spec (an approved design for one product, not a general rule)
-scope     laws only. universal | any medium listed in larp.json | project:<Name> (that use case only)
+scope     laws only. universal | any medium listed in grimlaw.json | project:<Name> (that use case only)
 basis     laws only. taste (the owner's own) | consensus (industry standard; cite it) | both
 keywords  extra words beyond what nerves.json already finds in the text. Usually leave empty.
 links     derived_from: the cases or research this came from.  example_of: the law a case shows.

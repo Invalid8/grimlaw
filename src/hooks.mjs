@@ -14,8 +14,8 @@ const UI = /\b(border|bg|background|quote|logo|font|type ?face|colou?rs?|spacing
 export const isReaction = (prompt) => !/^\s*\//.test(prompt) && (VERDICT.test(prompt) || SENSE.test(prompt) || UI.test(prompt));
 
 const settingsPath = () => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json');
-const BIN = fileURLToPath(new URL('../bin/larp.mjs', import.meta.url));
-const ours = (h) => / hook prompt( \w+)?$/.test(h?.command || '') && h.command.includes('larp');
+const BIN = fileURLToPath(new URL('../bin/grimlaw.mjs', import.meta.url));
+const ours = (h) => / hook prompt( \w+)?$/.test(h?.command || '') && h.command.includes('grimlaw');
 const command = (event) => `"${process.execPath}" "${BIN}" hook prompt${event === 'UserPromptSubmit' ? '' : ` ${event}`}`;
 
 export async function promptHook(event = 'UserPromptSubmit') {
@@ -29,7 +29,7 @@ export async function promptHook(event = 'UserPromptSubmit') {
     (await import('./agents.mjs')).refresh();
     if (!isReaction(prompt)) return;
     const owner = book.config.owner || 'The owner';
-    const additionalContext = `larp: ${owner} may be reacting to work you showed. If they praise or reject something, capture it today in their exact words: larp capture --book "${book.root}" --said "<their words>" --shown "<what they saw>" --verdict praise|reject --project <Project> <short title>. If their words don't say what worked or what was wrong, ask one short question and save the answer too. Then link it to the law larp suggests, if one truly says the same. If this is not a reaction, ignore this note.`;
+    const additionalContext = `grimlaw: ${owner} may be reacting to work you showed. If they praise or reject something, capture it today in their exact words: grimlaw capture --book "${book.root}" --said "<their words>" --shown "<what they saw>" --verdict praise|reject --project <Project> <short title>. If their words don't say what worked or what was wrong, ask one short question and save the answer too. Then link it to the law grimlaw suggests, if one truly says the same. If this is not a reaction, ignore this note.`;
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext } }));
   } catch {
     // A hook must never block a prompt.
@@ -52,8 +52,8 @@ export function setHook(p, event, on) {
 
 export function hooks(args) {
   const [action = 'status'] = args, p = settingsPath(), event = 'UserPromptSubmit', installed = installedIn(p, event);
-  if (action === 'install') { setHook(p, event, true); return console.log(`Installed in ${p}. larp connect does this for every agent on this machine.`); }
+  if (action === 'install') { setHook(p, event, true); return console.log(`Installed in ${p}. grimlaw connect does this for every agent on this machine.`); }
   if (action === 'remove') { setHook(p, event, false); return console.log(installed ? `Removed from ${p}.` : 'Not installed.'); }
-  if (action !== 'status') throw new Error('usage: larp hooks [install|remove]');
-  console.log(installed ? `Installed in ${p}.` : 'Not installed. larp connect sets up every agent on this machine.');
+  if (action !== 'status') throw new Error('usage: grimlaw hooks [install|remove]');
+  console.log(installed ? `Installed in ${p}.` : 'Not installed. grimlaw connect sets up every agent on this machine.');
 }

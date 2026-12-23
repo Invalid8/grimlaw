@@ -11,7 +11,7 @@ const PLACES = {
   darwin: ['Google Chrome', 'Chromium', 'Microsoft Edge', 'Brave Browser'].map((n) => `/Applications/${n}.app/Contents/MacOS/${n}`),
   win32: [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean).flatMap((d) => [join(d, 'Google', 'Chrome', 'Application', 'chrome.exe'), join(d, 'Microsoft', 'Edge', 'Application', 'msedge.exe')]),
 };
-const BLOCKED = 'The browser could not run here, most likely because a sandbox blocks it. Ask to run larp look outside the sandbox.';
+const BLOCKED = 'The browser could not run here, most likely because a sandbox blocks it. Ask to run grimlaw look outside the sandbox.';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // The browser's own remote control, over a pipe.
@@ -44,14 +44,14 @@ function control(bin, profile) {
 // A screen is a page and an address inside it (index.html#/group/trip). Storage fills the browser's saved data with test
 // data for the look only.
 export async function look(targets, { out, storage } = {}) {
-  const bin = [process.env.LARP_BROWSER, ...(PLACES[process.platform] || [])].find((p) => p && existsSync(p));
-  if (!bin) throw new Error('No Chrome, Chromium or Edge found. Install one, or set LARP_BROWSER to its path.');
+  const bin = [process.env.GRIMLAW_BROWSER, ...(PLACES[process.platform] || [])].find((p) => p && existsSync(p));
+  if (!bin) throw new Error('No Chrome, Chromium or Edge found. Install one, or set GRIMLAW_BROWSER to its path.');
   const list = [].concat(targets), data = storage && JSON.parse(readFileSync(resolve(storage), 'utf8')), shots = [];
   let profile, browser;
   try {
-    const folder = out || mkdtempSync(join(tmpdir(), 'larp-look-shots-'));
+    const folder = out || mkdtempSync(join(tmpdir(), 'grimlaw-look-shots-'));
     mkdirSync(folder, { recursive: true });
-    profile = mkdtempSync(join(tmpdir(), 'larp-look-'));
+    profile = mkdtempSync(join(tmpdir(), 'grimlaw-look-'));
     browser = control(bin, profile);
     for (const [i, target] of list.entries()) {
       const [page, inside] = part(target), label = (inside.replace(/^[?#/]+/, '') || basename(page)).replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'page';

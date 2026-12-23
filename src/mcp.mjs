@@ -8,17 +8,17 @@ import { withSync } from './sync.mjs';
 // MCP over stdio: newline-delimited JSON-RPC. Agents can read, capture and draft; approving,
 // retiring and superseding stay with the owner, so those are deliberately not exposed.
 const TOOLS = [
-  { name: 'larp_brief', description: 'Read this before starting any task the book covers. Returns the laws to follow (with strength badges), the lenses to check your work against before showing it, the closest past cases and relevant research.', inputSchema: { type: 'object', properties: { task: { type: 'string', description: 'The task in plain words' }, chars: { type: 'number', description: 'Size budget, default 7000' } }, required: ['task'] } },
-  { name: 'larp_find', description: 'Search the book.', inputSchema: { type: 'object', properties: { query: { type: 'string' }, kind: { type: 'string', enum: ['law', 'case', 'lens', 'knowledge', 'reference'] }, n: { type: 'number' } }, required: ['query'] } },
-  { name: 'larp_show', description: 'Read atoms in full by id.', inputSchema: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } } }, required: ['ids'] } },
-  { name: 'larp_capture', description: "Record a moment the owner praised or rejected something, in their exact words. Do this the same day it happens. Link it to the law it supports when one exists.", inputSchema: { type: 'object', properties: { said: { type: 'string', description: "The owner's exact words" }, shown: { type: 'string', description: 'What they were looking at' }, title: { type: 'string' }, verdict: { type: 'string', enum: ['praise', 'reject'] }, project: { type: 'string' }, law: { type: 'string', description: 'Id of the law this case supports' }, add: { type: 'string', description: 'Id of an existing case: adds more of their words to it instead of making a new one' } }, required: ['said'] } },
-  { name: 'larp_draft_law', description: 'Draft a new law when no existing law covers a case. It stays a draft until the owner approves it.', inputSchema: { type: 'object', properties: { title: { type: 'string' }, domain: { type: 'string' }, rule: { type: 'string', description: 'The rule in one or two sentences, then what was rejected, what won and why' }, force: { type: 'string', enum: ['never', 'always', 'default', 'maybe', 'spec'] }, scope: { type: 'string', description: 'universal, a medium from larp.json, or project:<Name>' }, basis: { type: 'string', enum: ['taste', 'consensus', 'both'] }, derived_from: { type: 'array', items: { type: 'string' }, description: 'Case or knowledge ids it comes from' } }, required: ['title', 'domain', 'rule', 'force', 'scope', 'basis'] } },
-  { name: 'larp_link', description: 'Link atoms. Pairs (example_of/derived_from, supersedes/superseded_by, related, contradicts) are mirrored automatically.', inputSchema: { type: 'object', properties: { from: { type: 'string' }, type: { type: 'string', enum: ['derived_from', 'example_of', 'related', 'amends', 'exception_to', 'contradicts'] }, to: { type: 'array', items: { type: 'string' } } }, required: ['from', 'type', 'to'] } },
-  { name: 'larp_review', description: 'What is waiting for the owner: draft laws, cases not linked to a law, contradictions.', inputSchema: { type: 'object', properties: {} } },
-  { name: 'larp_distill', description: 'Group cases that say the same thing and find or draft their law; with all=true, find laws that say the same thing.', inputSchema: { type: 'object', properties: { all: { type: 'boolean' } } } },
+  { name: 'grimlaw_brief', description: 'Read this before starting any task the book covers. Returns the laws to follow (with strength badges), the lenses to check your work against before showing it, the closest past cases and relevant research.', inputSchema: { type: 'object', properties: { task: { type: 'string', description: 'The task in plain words' }, chars: { type: 'number', description: 'Size budget, default 7000' } }, required: ['task'] } },
+  { name: 'grimlaw_find', description: 'Search the book.', inputSchema: { type: 'object', properties: { query: { type: 'string' }, kind: { type: 'string', enum: ['law', 'case', 'lens', 'knowledge', 'reference'] }, n: { type: 'number' } }, required: ['query'] } },
+  { name: 'grimlaw_show', description: 'Read atoms in full by id.', inputSchema: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } } }, required: ['ids'] } },
+  { name: 'grimlaw_capture', description: "Record a moment the owner praised or rejected something, in their exact words. Do this the same day it happens. Link it to the law it supports when one exists.", inputSchema: { type: 'object', properties: { said: { type: 'string', description: "The owner's exact words" }, shown: { type: 'string', description: 'What they were looking at' }, title: { type: 'string' }, verdict: { type: 'string', enum: ['praise', 'reject'] }, project: { type: 'string' }, law: { type: 'string', description: 'Id of the law this case supports' }, add: { type: 'string', description: 'Id of an existing case: adds more of their words to it instead of making a new one' } }, required: ['said'] } },
+  { name: 'grimlaw_draft_law', description: 'Draft a new law when no existing law covers a case. It stays a draft until the owner approves it.', inputSchema: { type: 'object', properties: { title: { type: 'string' }, domain: { type: 'string' }, rule: { type: 'string', description: 'The rule in one or two sentences, then what was rejected, what won and why' }, force: { type: 'string', enum: ['never', 'always', 'default', 'maybe', 'spec'] }, scope: { type: 'string', description: 'universal, a medium from grimlaw.json, or project:<Name>' }, basis: { type: 'string', enum: ['taste', 'consensus', 'both'] }, derived_from: { type: 'array', items: { type: 'string' }, description: 'Case or knowledge ids it comes from' } }, required: ['title', 'domain', 'rule', 'force', 'scope', 'basis'] } },
+  { name: 'grimlaw_link', description: 'Link atoms. Pairs (example_of/derived_from, supersedes/superseded_by, related, contradicts) are mirrored automatically.', inputSchema: { type: 'object', properties: { from: { type: 'string' }, type: { type: 'string', enum: ['derived_from', 'example_of', 'related', 'amends', 'exception_to', 'contradicts'] }, to: { type: 'array', items: { type: 'string' } } }, required: ['from', 'type', 'to'] } },
+  { name: 'grimlaw_review', description: 'What is waiting for the owner: draft laws, cases not linked to a law, contradictions.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'grimlaw_distill', description: 'Group cases that say the same thing and find or draft their law; with all=true, find laws that say the same thing.', inputSchema: { type: 'object', properties: { all: { type: 'boolean' } } } },
 ];
 
-const TOOL_CMD = { larp_brief: 'brief', larp_find: 'find', larp_show: 'show', larp_capture: 'capture', larp_draft_law: 'new', larp_link: 'link', larp_review: 'review', larp_distill: 'distill' };
+const TOOL_CMD = { grimlaw_brief: 'brief', grimlaw_find: 'find', grimlaw_show: 'show', grimlaw_capture: 'capture', grimlaw_draft_law: 'new', grimlaw_link: 'link', grimlaw_review: 'review', grimlaw_distill: 'distill' };
 function homeBook(opts) {
   const root = opts.book ? resolve(opts.book) : findBookRoot();
   return root ? openBook(root) : null;
@@ -42,11 +42,11 @@ function call(name, a, base) {
 function dispatch(name, a, base) {
   const o = { ...base };
   switch (name) {
-    case 'larp_brief': return run(() => commands.brief([a.task], { ...o, chars: a.chars }));
-    case 'larp_find': return run(() => commands.find([a.query], { ...o, kind: a.kind, n: a.n }));
-    case 'larp_show': return run(() => commands.show(a.ids, o));
-    case 'larp_capture': return run(() => commands.capture(a.title ? [a.title] : [], { ...o, add: a.add, said: a.said, shown: a.shown, verdict: a.verdict, project: a.project, law: a.law }));
-    case 'larp_draft_law': return run(() => {
+    case 'grimlaw_brief': return run(() => commands.brief([a.task], { ...o, chars: a.chars }));
+    case 'grimlaw_find': return run(() => commands.find([a.query], { ...o, kind: a.kind, n: a.n }));
+    case 'grimlaw_show': return run(() => commands.show(a.ids, o));
+    case 'grimlaw_capture': return run(() => commands.capture(a.title ? [a.title] : [], { ...o, add: a.add, said: a.said, shown: a.shown, verdict: a.verdict, project: a.project, law: a.law }));
+    case 'grimlaw_draft_law': return run(() => {
       let path = '';
       const log = console.log;
       console.log = (p) => { path = p; };
@@ -57,20 +57,20 @@ function dispatch(name, a, base) {
       writeFileSync(path, serialise(atom));
       console.log(`Drafted ${atom.id} (${path}). It stays a draft until the owner approves it.`);
     });
-    case 'larp_link': return run(() => commands.link([a.from, a.type, ...a.to], o));
-    case 'larp_review': return run(() => commands.review([], o));
-    case 'larp_distill': return run(() => commands.distill([], { ...o, all: a.all ? true : undefined }));
+    case 'grimlaw_link': return run(() => commands.link([a.from, a.type, ...a.to], o));
+    case 'grimlaw_review': return run(() => commands.review([], o));
+    case 'grimlaw_distill': return run(() => commands.distill([], { ...o, all: a.all ? true : undefined }));
     default: return Promise.resolve({ text: `unknown tool ${name}`, isError: true });
   }
 }
 
-const INSTRUCTIONS = 'larp is the owner\'s skill book. Call larp_brief before any task it covers and follow it; check your work against its lenses before showing it; the owner talks in plain words and never needs to know a tool or command, so pick the right one for them; when the owner praises or rejects something, call larp_capture with their exact words.';
+const INSTRUCTIONS = 'grimlaw is the owner\'s skill book. Call grimlaw_brief before any task it covers and follow it; check your work against its lenses before showing it; the owner talks in plain words and never needs to know a tool or command, so pick the right one for them; when the owner praises or rejects something, call grimlaw_capture with their exact words.';
 
 export async function handle(msg, opts) {
   const { id, method, params = {} } = msg || {};
   if (id === undefined) return null;
   const ok = (result) => ({ jsonrpc: '2.0', id, result });
-  if (method === 'initialize') return ok({ protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'larp', version: '0.1.0' }, instructions: INSTRUCTIONS });
+  if (method === 'initialize') return ok({ protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'grimlaw', version: '0.1.0' }, instructions: INSTRUCTIONS });
   if (method === 'ping') return ok({});
   if (method === 'tools/list') return ok({ tools: TOOLS });
   if (method === 'tools/call') {

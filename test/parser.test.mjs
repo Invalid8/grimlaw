@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseAtom, parseHeader, serialise } from '../src/book.mjs';
 
-const dir = mkdtempSync(join(tmpdir(), 'larp-parse-'));
+const dir = mkdtempSync(join(tmpdir(), 'grimlaw-parse-'));
 const write = (name, text) => { const p = join(dir, name); writeFileSync(p, text); return p; };
 
 test('scalars: plain, quoted, colons, hashes and unicode', () => {

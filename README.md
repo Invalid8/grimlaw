@@ -1,30 +1,30 @@
-# larp
+# grimlaw
 
-**Your judgement, written down once and followed by every agent.**
+**Say it once. It's law.**
 
-larp (Learned Agent Reasoning Patterns) turns the way you review work into a book your agents can use: the rules you hold, the moments behind them, and the questions you ask before you approve anything. Agents read it before they start and check their work against it before they show you.
+grimlaw turns the way you review work into a book your agents can use: the rules you hold, the moments behind them, and the questions you ask before you approve anything. Agents read it before they start and check their work against it before they show you.
 
 ## Why
 
 Agents start every project knowing nothing about you. The usual fix is a rules file, and it works for a while. Then it grows. Firm rules sit beside passing preferences and decisions made for a single client, all in the same voice, until an agent can't tell which is which or find the one that matters.
 
-larp gives every rule a weight and a reach. A rule is a firm *never* or *always*, a sensible *default*, or a *maybe*, and it holds everywhere, in one medium, or for one project. When an agent asks for guidance, it gets the few rules that fit the task, weights attached, instead of everything you have ever said.
+grimlaw gives every rule a weight and a reach. A rule is a firm *never* or *always*, a sensible *default*, or a *maybe*, and it holds everywhere, in one medium, or for one project. When an agent asks for guidance, it gets the few rules that fit the task, weights attached, instead of everything you have ever said.
 
 Rules also keep their history. Each one links to the moments that produced it, in your own words, so an agent knows why it exists. When your taste moves on, the new rule replaces the old one instead of piling on top of it.
 
 ## A grimoire, not a skill
 
-In Black Clover, every mage carries a grimoire whose spells are earned rather than handed out, and each new spell grows from the ones before it. Installed skills are someone else's spells: useful at first, then something you outgrow. larp is yours. You can still `larp absorb` a skill as a starting point, and from there it changes with you.
+In Black Clover, every mage carries a grimoire whose spells are earned rather than handed out, and each new spell grows from the ones before it. Installed skills are someone else's spells: useful at first, then something you outgrow. Yours grows with you. You can still `grimlaw absorb` a skill as a starting point, and from there it changes with you.
 
-The name has a second meaning: live-action role-play. With your book, an agent can play you convincingly, because it understands how you think.
+That is the name: a **grim**oire of your **law**.
 
-larp is plain markdown files and a small engine with no dependencies. It works with any agent that can run a command or speak MCP.
+grimlaw is plain markdown files and a small engine with no dependencies. It works with any agent that can run a command or speak MCP.
 
 ## Quick start
 
 Tell your agent:
 
-> Set up larp for me. Install it with `npm i -g @larp/cli`, then run `larp guide` and follow it.
+> Set up grimlaw for me. Install it with `npm i -g grimlaw`, then run `grimlaw guide` and follow it.
 
 That is the only thing to copy. Your agent makes the book, offers to bring in a rules file you already have, and teaches the other agents on your machine about it. From then on you just talk:
 
@@ -33,7 +33,7 @@ That is the only thing to copy. Your agent makes the book, offers to bring in a 
 - *"Open my book."* It opens in the browser: read it, see how your rules connect, approve drafts.
 - *"I changed my mind about that one."*
 
-Prefer to do it yourself? `larp init ~/grimoire --owner Ada` asks the same questions.
+Prefer to do it yourself? `grimlaw init ~/grimoire --owner Ada` asks the same questions.
 
 ## What's in a book
 
@@ -61,7 +61,7 @@ Atoms link to each other. A case is an `example_of` a law; a law is `derived_fro
 
 ## What an agent gets
 
-Before it starts, an agent runs `larp brief "<the task>"` and gets:
+Before it starts, an agent runs `grimlaw brief "<the task>"` and gets:
 
 - **Laws for this task**: the closest rules, and the rules of the medium it names. A web app gets web rules, not phone ones.
 - **Hard rules, whatever you make**: your strongest rules that hold everywhere, so the important ones are never left out.
@@ -69,7 +69,7 @@ Before it starts, an agent runs `larp brief "<the task>"` and gets:
 - **Continue, or something new?** When the task names a product with a design you already approved, the agent asks which you want. For a new direction, the old design is left out, so it can't be copied.
 - **Questions to check** before it shows you anything, and **your closest moments** in your own words, including something you praised, so it sees what won and not only what was rejected.
 
-Before it shows you the work, it runs `larp look`: screenshots of every screen at phone and desktop sizes, in light and dark, taken with the Chrome or Edge already on your computer. Screens behind clicks get their own address, and test data fills them for the look only. An agent that can't see its work says so instead of handing it over.
+Before it shows you the work, it runs `grimlaw look`: screenshots of every screen at phone and desktop sizes, in light and dark, taken with the Chrome or Edge already on your computer. Screens behind clicks get their own address, and test data fills them for the look only. An agent that can't see its work says so instead of handing it over.
 
 When you react, it saves your words. When they don't say why ("great work"), it asks you one short question and adds your answer. When you point it to an app or a screenshot you like, it saves that as a reference, so the next agent starts from it. That is how a book learns what a whole piece should look like, not only its details.
 
@@ -78,33 +78,33 @@ When you react, it saves your words. When they don't say why ("great work"), it 
 Your agents know these, so you don't have to.
 
 ```sh
-larp brief "<task>"        # the briefing an agent reads first: laws, lenses, close cases, research
-larp find <words>          # search; --kind law|case|lens|knowledge|reference
-larp show <id>
+grimlaw brief "<task>"        # the briefing an agent reads first: laws, lenses, close cases, research
+grimlaw find <words>          # search; --kind law|case|lens|knowledge|reference
+grimlaw show <id>
 
-larp capture --said "feels too fady" --shown "crossfade between steps" --verdict reject --law motion.fluid-over-fady "Onboarding buttons"
-larp capture --add <case> --said "…"   # add the answer to "what did you like?" to the same case
-larp look index.html index.html#/group/trip --storage test.json   # every screen, phone and desktop, light and dark, filled with test data for the look only
-larp new law --domain motion --force always --scope universal --basis taste "Fluid over fady"
+grimlaw capture --said "feels too fady" --shown "crossfade between steps" --verdict reject --law motion.fluid-over-fady "Onboarding buttons"
+grimlaw capture --add <case> --said "…"   # add the answer to "what did you like?" to the same case
+grimlaw look index.html index.html#/group/trip --storage test.json   # every screen, phone and desktop, light and dark, filled with test data for the look only
+grimlaw new law --domain motion --force always --scope universal --basis taste "Fluid over fady"
 
-larp import CLAUDE.md --write   # start from an existing rules file
-larp absorb ~/.claude/skills/x --write   # take a skill into your book as drafts; shows overlaps and clashes
-larp review                # drafts waiting for you, unlinked cases, contradictions
-larp approve <id>          # also: larp retire <id> --reason "…", larp set <id> force always
-larp link <id> related <id> # also: unlink, supersede <old> <new>; pairs are mirrored for you
-larp distill [--write]     # group cases that say the same thing; find their law or draft one
-larp distill --all         # find laws that say the same thing
+grimlaw import CLAUDE.md --write   # start from an existing rules file
+grimlaw absorb ~/.claude/skills/x --write   # take a skill into your book as drafts; shows overlaps and clashes
+grimlaw review                # drafts waiting for you, unlinked cases, contradictions
+grimlaw approve <id>          # also: grimlaw retire <id> --reason "…", grimlaw set <id> force always
+grimlaw link <id> related <id> # also: unlink, supersede <old> <new>; pairs are mirrored for you
+grimlaw distill [--write]     # group cases that say the same thing; find their law or draft one
+grimlaw distill --all         # find laws that say the same thing
 
-larp open                  # open your grimoire in the browser and keep it running (larp close stops it). With no book yet, it makes one with you
-larp view                  # the same, in the foreground
-larp index                 # tag atoms, link cases to laws, rebuild views/ (INDEX.md, laws.md, graph.json)
-larp check                 # broken links, duplicates, contradictions, project facts leaking into universal laws. The app shows these under Review, Check, with fixes
-larp eval                  # your exam: which searches find their law, and which laws a task brings up
+grimlaw open                  # open your grimoire in the browser and keep it running (grimlaw close stops it). With no book yet, it makes one with you
+grimlaw view                  # the same, in the foreground
+grimlaw index                 # tag atoms, link cases to laws, rebuild views/ (INDEX.md, laws.md, graph.json)
+grimlaw check                 # broken links, duplicates, contradictions, project facts leaking into universal laws. The app shows these under Review, Check, with fixes
+grimlaw eval                  # your exam: which searches find their law, and which laws a task brings up
 ```
 
 ## Works with your agents
 
-`larp connect` finds the agents on your machine and teaches each one in the place it already reads. Your agent runs it for you during setup, and you can ask for it again when you install a new one.
+`grimlaw connect` finds the agents on your machine and teaches each one in the place it already reads. Your agent runs it for you during setup, and you can ask for it again when you install a new one.
 
 | Agent | Learns about your book from | Reminded to save your reactions |
 |---|---|---|
@@ -115,14 +115,14 @@ larp eval                  # your exam: which searches find their law, and which
 | Copilot CLI | `copilot-instructions.md` | from its instructions |
 | Cursor | MCP | from its instructions |
 
-Each gets one short marked section; everything else in the file stays as it was, and `larp disconnect` takes it out. When larp improves, that section updates itself the next time you send an agent a message, so you never run `larp connect` again for it. The reminder reads each message you send, and adds a note only when it sounds like a reaction to work. It never blocks a message.
+Each gets one short marked section; everything else in the file stays as it was, and `grimlaw disconnect` takes it out. When grimlaw improves, that section updates itself the next time you send an agent a message, so you never run `grimlaw connect` again for it. The reminder reads each message you send, and adds a note only when it sounds like a reaction to work. It never blocks a message.
 
-Some agents, like Codex, may write your book's files but not use git there. What they save waits, and the next larp that can use git pushes it.
+Some agents, like Codex, may write your book's files but not use git there. What they save waits, and the next grimlaw that can use git pushes it.
 
-Any other agent that can run a command works too: tell it to run `larp guide`. Agents that can't run commands use the MCP server, which can read, capture and draft, while approving stays with you:
+Any other agent that can run a command works too: tell it to run `grimlaw guide`. Agents that can't run commands use the MCP server, which can read, capture and draft, while approving stays with you:
 
 ```json
-{ "mcpServers": { "larp": { "command": "npx", "args": ["-y", "@larp/cli", "mcp", "--book", "/path/to/grimoire"] } } }
+{ "mcpServers": { "grimlaw": { "command": "npx", "args": ["-y", "grimlaw", "mcp", "--book", "/path/to/grimoire"] } } }
 ```
 
 For a plain chat, open Brief in the app and press **Copy for an agent**. `views/laws.md` is the whole book as one file.
@@ -132,11 +132,11 @@ For a plain chat, open Brief in the app and press **Copy for an agent**. `views/
 You can read from several books at once:
 
 ```sh
-larp books add ~/team-book --as team
-larp books add ~/packs/motion --as pack
+grimlaw books add ~/team-book --as team
+grimlaw books add ~/packs/motion --as pack
 ```
 
-Or click the book's name at the top of the app: switch between your books, choose which ones agents also read, open a folder, or add a book from git. `larp books off motion` does the same from a terminal.
+Or click the book's name at the top of the app: switch between your books, choose which ones agents also read, open a folder, or add a book from git. `grimlaw books off motion` does the same from a terminal.
 
 Your personal book outranks your team's, and your team's outranks packs. Briefs label anything that comes from a team book or pack. Writes always go to the book you're standing in (or `--book <path>`). A book added from git is read only.
 
@@ -145,48 +145,48 @@ Your personal book outranks your team's, and your team's outranks packs. Briefs 
 A pack is a clean copy of your general rules for other people. Tell your agent "share my motion rules", or:
 
 ```sh
-larp pack ~/motion-school --name "Motion school" --domain motion          # prints exactly what others would read
-larp pack ~/motion-school --name "Motion school" --domain motion --write  # writes it to a folder; putting it online is up to you
+grimlaw pack ~/motion-school --name "Motion school" --domain motion          # prints exactly what others would read
+grimlaw pack ~/motion-school --name "Motion school" --domain motion --write  # writes it to a folder; putting it online is up to you
 ```
 
-Your cases, your words, your projects and your name stay behind. Rules tied to a project are kept back, and larp lists every name still in the text for you to check. Add names it can't know to `"private": ["…"]` in `larp.json`. Run the same command again later and the pack gets a new version with a `CHANGELOG.md`.
+Your cases, your words, your projects and your name stay behind. Rules tied to a project are kept back, and grimlaw lists every name still in the text for you to check. Add names it can't know to `"private": ["…"]` in `grimlaw.json`. Run the same command again later and the pack gets a new version with a `CHANGELOG.md`.
 
 Using one:
 
 ```sh
-larp books add github:someone/motion-school
-larp books news                              # what a newer version adds, changes and drops
-larp books update                            # take it
-larp adopt "Motion school:motion.ease-out"   # copy a rule into your book as a draft
-larp mute "Motion school:motion.ease-out"    # stop following one rule (unmute brings it back)
+grimlaw books add github:someone/motion-school
+grimlaw books news                              # what a newer version adds, changes and drops
+grimlaw books update                            # take it
+grimlaw adopt "Motion school:motion.ease-out"   # copy a rule into your book as a draft
+grimlaw mute "Motion school:motion.ease-out"    # stop following one rule (unmute brings it back)
 ```
 
 The app does all of the second part by clicking. A pack is someone else's text that your agents will follow, so read it first: it opens in the app like any book.
 
 ## One book on every machine
 
-If your agents work on more than one machine (your laptop and a VPS, say), keep the book in a private git repo and let larp sync it:
+If your agents work on more than one machine (your laptop and a VPS, say), keep the book in a private git repo and let grimlaw sync it:
 
 ```sh
 cd ~/my-book
 git remote add origin git@github.com:you/my-book.git   # private
-larp sync                                              # commit, pull, push
+grimlaw sync                                              # commit, pull, push
 ```
 
-Set `"sync": { "auto": true }` in `larp.json` and larp syncs for you: it pulls before reading (at most once a minute), and commits and pushes after every capture, approval or link. Each machine keeps a full copy, so the book still works offline. Clashes are rare, because every idea is its own file. When one does happen, larp names the file and keeps your work. `views/` is not committed, because each machine builds its own.
+Set `"sync": { "auto": true }` in `grimlaw.json` and grimlaw syncs for you: it pulls before reading (at most once a minute), and commits and pushes after every capture, approval or link. Each machine keeps a full copy, so the book still works offline. Clashes are rare, because every idea is its own file. When one does happen, grimlaw names the file and keeps your work. `views/` is not committed, because each machine builds its own.
 
 Every capture records which machine it came from: the hostname, or `--machine vps` if you want a name of your own.
 
 For agents and devices that can't run commands, such as a chat app or your phone, run one server on the VPS:
 
 ```sh
-LARP_TOKEN=$(openssl rand -hex 24) larp serve --book ~/my-book --port 7337
+GRIMLAW_TOKEN=$(openssl rand -hex 24) grimlaw serve --book ~/my-book --port 7337
 ```
 
-It speaks MCP over HTTP at `/mcp`, with the token as a Bearer header, and shows the book at `/?token=…`. Agents with the token can read, capture and draft, but only you approve: add `--owner-token` (or `LARP_OWNER_TOKEN`) and open `/?owner=…` once on your phone to decide from there. It listens on 127.0.0.1 unless you pass `--host` and a token, so put it behind a proxy that adds HTTPS, such as Caddy:
+It speaks MCP over HTTP at `/mcp`, with the token as a Bearer header, and shows the book at `/?token=…`. Agents with the token can read, capture and draft, but only you approve: add `--owner-token` (or `GRIMLAW_OWNER_TOKEN`) and open `/?owner=…` once on your phone to decide from there. It listens on 127.0.0.1 unless you pass `--host` and a token, so put it behind a proxy that adds HTTPS, such as Caddy:
 
 ```
-larp.example.com {
+grimlaw.example.com {
   reverse_proxy 127.0.0.1:7337
 }
 ```
@@ -196,7 +196,7 @@ larp.example.com {
 `examples/demo-book` is a small fictional book (Ada, and her app Orbit). Try:
 
 ```sh
-larp brief --book examples/demo-book "onboarding transitions for a mobile app"
+grimlaw brief --book examples/demo-book "onboarding transitions for a mobile app"
 ```
 
 ## Design choices

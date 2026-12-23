@@ -81,8 +81,8 @@ export const isSame = (d) => !d.added.length && !d.changed.length && !d.gone.len
 const fileOf = (a) => join('atoms', KIND_DIR[a.kind], ...(a.kind === 'law' ? [a.domain, `${a.id.slice(a.domain.length + 1)}.md`] : [`${a.id.replace(/^lens\./, '')}.md`]));
 export function openPack(dir) {
   if (!existsSync(dir) || !readdirSync(dir).filter((n) => n !== '.git').length) return null;
-  const book = existsSync(join(dir, 'larp.json')) && openBook(dir, 'pack');
-  if (!book?.config.pack) throw new Error(`${dir} has files that are not a pack larp made. Pick an empty folder.`);
+  const book = existsSync(join(dir, 'grimlaw.json')) && openBook(dir, 'pack');
+  if (!book?.config.pack) throw new Error(`${dir} has files that are not a pack grimlaw made. Pick an empty folder.`);
   return { ...book, atoms: loadAtoms([book]).atoms };
 }
 
@@ -95,10 +95,10 @@ export function writePack(dir, { home, plan, pick, name, nerves, date }) {
   for (const { trimmed, ...a } of plan.atoms) write(fileOf(a), serialise(a));
   const laws = plan.atoms.filter((a) => a.kind === 'law'), lenses = plan.atoms.filter((a) => a.kind === 'lens'), domains = (home.config.domains || []).filter((d) => laws.some((l) => l.domain === d));
   for (const l of laws) if (!domains.includes(l.domain)) domains.push(l.domain);
-  write('larp.json', `${JSON.stringify({ name: title, description: `${laws.length} rules about ${domains.join(', ')}.`, domains, media: plan.media, mediaWithin: home.config.mediaWithin, pack: { version, ...pick } }, null, 2)}\n`);
+  write('grimlaw.json', `${JSON.stringify({ name: title, description: `${laws.length} rules about ${domains.join(', ')}.`, domains, media: plan.media, mediaWithin: home.config.mediaWithin, pack: { version, ...pick } }, null, 2)}\n`);
   write('nerves.json', nerves);
-  write('.gitignore', 'views/\n.larp/\n');
-  write('README.md', `# ${title}\n\nA [larp](https://github.com/Invalid8/larp) pack: ${laws.length} rules${lenses.length ? ` and ${lenses.length} questions to check work against` : ''}, for any agent that reads a larp book.\n\nAdd it with \`larp books add github:<user>/<this repo>\`, or tell your agent to. Your own rules always outrank it, and you can switch off any rule you disagree with.\n\n${domains.map((d) => `## ${d}\n\n${laws.filter((l) => l.domain === d).map((l) => `- **${l.title}** (${l.force})`).join('\n')}`).join('\n\n')}\n`);
+  write('.gitignore', 'views/\n.grimlaw/\n');
+  write('README.md', `# ${title}\n\nA [grimlaw](https://github.com/Invalid8/grimlaw) pack: ${laws.length} rules${lenses.length ? ` and ${lenses.length} questions to check work against` : ''}, for any agent that reads a grimlaw book.\n\nAdd it with \`grimlaw books add github:<user>/<this repo>\`, or tell your agent to. Your own rules always outrank it, and you can switch off any rule you disagree with.\n\n${domains.map((d) => `## ${d}\n\n${laws.filter((l) => l.domain === d).map((l) => `- **${l.title}** (${l.force})`).join('\n')}`).join('\n\n')}\n`);
   const part = (head, list) => (list.length ? `${head}:\n${list.map((a) => `- ${a.title}`).join('\n')}\n\n` : '');
   const entry = `## Version ${version} · ${date}\n\n${version === 1 ? `First version: ${laws.length} rules.\n\n` : part('New', news.added) + part('Changed', news.changed) + part('Gone', news.gone)}`;
   const log = join(dir, 'CHANGELOG.md'), past = existsSync(log) ? readFileSync(log, 'utf8').replace(/\r\n/g, '\n').replace(/^# Changes\n+/, '') : '';

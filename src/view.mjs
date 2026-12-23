@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { bookTitle } from './shelf.mjs';
 
-const SERVER_SLOT = '<script id="larp-server" type="application/json">null</script>';
+const SERVER_SLOT = '<script id="grimlaw-server" type="application/json">null</script>';
 export const withServer = (html, server) => html.replace(SERVER_SLOT, () => SERVER_SLOT.replace('null', () => inScript(server)));
 
 const here = (p) => new URL(p, import.meta.url);
@@ -37,7 +37,7 @@ export function renderView(book, atoms) {
   const { page, style, app, alpine, icons, fonts } = parts();
   const data = bookData(book, atoms), meta = data.book, json = inScript({ ...data, icons });
   const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#E9A23B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icons['book-marked']}</svg>`;
-  const fill = { TITLE: esc(`${meta.title} · larp`), ICON: `data:image/svg+xml,${encodeURIComponent(mark)}`, FONTS: fonts, STYLE: style, DATA: json, APP: app, ALPINE: alpine };
+  const fill = { TITLE: esc(`${meta.title} · grimlaw`), ICON: `data:image/svg+xml,${encodeURIComponent(mark)}`, FONTS: fonts, STYLE: style, DATA: json, APP: app, ALPINE: alpine };
   return page.replace(/\{\{(TITLE|ICON|FONTS|STYLE|DATA|APP|ALPINE)\}\}/g, (_, k) => fill[k]);
 }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

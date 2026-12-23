@@ -106,10 +106,10 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
     knowledge: pick('knowledge', 4),
     reference: pick('reference', 3),
   };
-  const out = [`# larp brief: ${task}`, '', `How ${owners} judge${owners.includes(' and ') ? '' : 's'} this kind of work. Follow the laws, check your work against the lenses before showing it, and read a case or source in full when it is close to your task. NEVER and ALWAYS are hard rules; DEFAULT holds unless you have a reason; SPEC applies only to the project named.`, ''];
+  const out = [`# grimlaw brief: ${task}`, '', `How ${owners} judge${owners.includes(' and ') ? '' : 's'} this kind of work. Follow the laws, check your work against the lenses before showing it, and read a case or source in full when it is close to your task. NEVER and ALWAYS are hard rules; DEFAULT holds unless you have a reason; SPEC applies only to the project named.`, ''];
   const add = (title, list, render) => { if (list.length) out.push(`## ${title}`, '', ...list.map(render), ''); };
   if (fresh) out.push('## A new direction', '', `${owners} wants something new, so the approved design of ${product} is left out of this brief. Do not reuse its layout, art, type, colours or words: a new skin on the same skeleton is not new. Keep only the facts about it. Ask ${owners} for an example they like before you start.`, '');
-  else if (product) out.push('## Ask this first', '', `${owners} already has an approved design for ${product}. If you are making something new for it, not changing what is there, ask one question before you start: should it continue that design, or be a new direction? If it is new, run \`larp brief "a new direction: <the task>"\` and follow that instead.`, '');
+  else if (product) out.push('## Ask this first', '', `${owners} already has an approved design for ${product}. If you are making something new for it, not changing what is there, ask one question before you start: should it continue that design, or be a new direction? If it is new, run \`grimlaw brief "a new direction: <the task>"\` and follow that instead.`, '');
   if (thin && !fresh) out.push('## What the book does not know', '', !settled.length ? `${owners}'s book is new and has no approved rules yet. Before you start, ask ${owners} for an example they like, or one of their own past works, and follow it. Do not fill the gap with your own default style. When they react to your work, save it: that is how the book grows.` : `${subject ? `${owners}'s book has little made for this task` : `This task does not say what it is about, so ${owners}'s book can only give general rules`}. The rules it has are about details: they cannot give the work its overall look. Before you design, ask ${owners} for a reference (an app or site they like, or one of their own past projects) and follow it. Do not fill the gap with your own default style.`, '');
   add('Laws for this task', brief.law, (a) => full(a));
   add('Hard rules, whatever you make', brief.base, (a) => full(a, 260));
@@ -121,5 +121,5 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const cut = text.length > budget;
   if (cut) text = text.slice(0, budget).replace(/\n[^\n]*$/, '\n…');
   const picked = Object.fromEntries(Object.entries(brief).map(([kind, list]) => [kind, list.filter((a) => text.includes(`(${a.ref})`)).map((a) => a.ref)]));
-  return { text: `${text}\nFull text: \`larp show <id>\`.`, picked, thin, length: text.length, budget, cut };
+  return { text: `${text}\nFull text: \`grimlaw show <id>\`.`, picked, thin, length: text.length, budget, cut };
 }

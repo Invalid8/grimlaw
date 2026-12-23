@@ -2,7 +2,7 @@ const KINDS = ['law', 'case', 'lens', 'knowledge', 'reference'], FORCES = ['neve
 const FONTS = (config) => new RegExp(`\\b(${(config.leakCheck?.fonts || []).map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '(?!)'})\\b`, 'gi');
 export const scopeFits = (scope, media) => scope === 'universal' || Object.hasOwn(media, scope) || /^project:\S/.test(scope || '');
 
-// Everything in a book that can send an agent the wrong way. larp check prints each `say`; the app turns them into fixes.
+// Everything in a book that can send an agent the wrong way. grimlaw check prints each `say`; the app turns them into fixes.
 export function problemsIn(atoms, config) {
   const out = [], seen = new Map(), ids = new Set(atoms.map((a) => a.id)), fonts = FONTS(config), media = config.media || {};
   const add = (type, a, say, more) => out.push({ type, a, say, ...more });
@@ -16,7 +16,7 @@ export function problemsIn(atoms, config) {
     for (const id of a.links.contradicts || []) add('fight', a, `contradiction to resolve: ${a.id} ↔ ${id}`);
     if (a.kind !== 'law') continue;
     if (!FORCES.includes(a.force)) add('label', a, `${a.id}: force must be one of ${FORCES.join('|')}`, { field: 'strength' });
-    if (!scopeFits(a.scope, media)) add('label', a, `${a.id}: scope must be universal, project:<Name>, or a medium from larp.json (${Object.keys(media).join(', ') || 'none defined'})`, { field: 'scope' });
+    if (!scopeFits(a.scope, media)) add('label', a, `${a.id}: scope must be universal, project:<Name>, or a medium from grimlaw.json (${Object.keys(media).join(', ') || 'none defined'})`, { field: 'scope' });
     if (!BASES.includes(a.basis)) add('label', a, `${a.id}: basis must be one of ${BASES.join('|')}`, { field: 'basis' });
     if (a.scope !== 'universal' || a.keywords.includes('example-values')) continue;
     const rule = a.body.replace(/\([^()]*\)/g, ''), colours = [...new Set(rule.match(/#[0-9a-fA-F]{6}\b/g) || [])], type = [...new Set(rule.match(fonts) || [])];

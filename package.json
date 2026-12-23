@@ -1,10 +1,10 @@
 {
-  "name": "@larp/cli",
+  "name": "grimlaw",
   "version": "0.1.0",
-  "description": "Learned Agent Reasoning Patterns: a growing skill book of how you judge work, which any AI agent can search, follow and add to.",
+  "description": "A growing skill book of how you judge work, which any AI agent can search, follow and add to.",
   "type": "module",
   "bin": {
-    "larp": "bin/larp.mjs"
+    "grimlaw": "bin/grimlaw.mjs"
   },
   "files": [
     "bin",
@@ -35,11 +35,11 @@
   "author": "Daniel (https://github.com/invalid8)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/invalid8/larp.git"
+    "url": "git+https://github.com/invalid8/grimlaw.git"
   },
-  "homepage": "https://github.com/invalid8/larp#readme",
+  "homepage": "https://github.com/invalid8/grimlaw#readme",
   "bugs": {
-    "url": "https://github.com/invalid8/larp/issues"
+    "url": "https://github.com/invalid8/grimlaw/issues"
   },
   "license": "MIT"
 }

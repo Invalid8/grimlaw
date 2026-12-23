@@ -22,14 +22,14 @@ const short = (a) => `${badge(a)}${a.ref}  ${a.title}${a.status !== 'approved' ?
 
 function open(opts) {
   const books = resolveBooks(opts);
-  if (!books.length) throw new Error('No book here. Run `larp init` in a folder to start one, or `larp books add <path>`.');
+  if (!books.length) throw new Error('No book here. Run `grimlaw init` in a folder to start one, or `grimlaw books add <path>`.');
   const db = loadAtoms(books);
   tagAtoms(db.atoms, concepts(books));
   return { books, home: books[0], ...db, C: concepts(books) };
 }
 function homeOnly(opts) {
   const root = opts.book ? resolve(opts.book) : findBookRoot();
-  if (!root) throw new Error('Run this inside a book (a folder with larp.json), or pass --book <path>.');
+  if (!root) throw new Error('Run this inside a book (a folder with grimlaw.json), or pass --book <path>.');
   const book = openBook(root);
   const db = loadAtoms([book]);
   tagAtoms(db.atoms, concepts([book]));
@@ -71,15 +71,15 @@ const quotes = (c) => [...c.body.matchAll(/^> (.+)$/gm)].map((m) => m[1]).filter
 
 // numbers from the last review stand in for ids, so nobody types long ids
 function remember(home, ids) {
-  mkdirSync(join(home.root, '.larp'), { recursive: true });
-  writeFileSync(join(home.root, '.larp', 'last-review.json'), JSON.stringify(ids));
+  mkdirSync(join(home.root, '.grimlaw'), { recursive: true });
+  writeFileSync(join(home.root, '.grimlaw', 'last-review.json'), JSON.stringify(ids));
 }
 function recall(home, args) {
-  const p = join(home.root, '.larp', 'last-review.json');
+  const p = join(home.root, '.grimlaw', 'last-review.json');
   const last = existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : [];
   return args.map((x) => {
     if (!/^\d+$/.test(x)) return x;
-    if (!last[+x - 1]) throw new Error(`no item ${x} in the last review; run larp review first`);
+    if (!last[+x - 1]) throw new Error(`no item ${x} in the last review; run grimlaw review first`);
     return last[+x - 1];
   });
 }
@@ -116,7 +116,7 @@ async function reviewInteractive(home, drafts, byId) {
       if (bad.length) console.log(`\n  \x1b[33mSet ${bad.join(', ')} before approving.\x1b[0m`);
       console.log(`\n  ${bold('a')} approve   ${bold('r')} retire   ${a.kind === 'law' ? `${bold('f')} strength   ${bold('s')} scope   ${bold('b')} basis   ` : ''}${bold('e')} edit   ${bold('n')} next   ${bold('q')} quit`);
       const k = await key();
-      if (k === 'q') finish(`${done} decided. Run larp index when you're done.`);
+      if (k === 'q') finish(`${done} decided. Run grimlaw index when you're done.`);
       if (k === 'n' || k === 'right' || k === 'return') break;
       if (k === 'a') { if (bad.length) continue; a.status = 'approved'; save(a); done++; break; }
       if (k === 'r') { a.status = 'retired'; a.body += `\n\n## Retired ${today()}\n\nNot adopted at review.`; save(a); done++; break; }
@@ -140,7 +140,7 @@ async function reviewInteractive(home, drafts, byId) {
       }
     }
   }
-  finish(`Reviewed ${drafts.length}: ${done} decided. Run larp index to update the views.`);
+  finish(`Reviewed ${drafts.length}: ${done} decided. Run grimlaw index to update the views.`);
 }
 
 const notIn = (atoms) => { const have = new Set(atoms.filter((a) => a.kind === 'law').map((a) => `${a.title}\n${a.body.trim()}`)); return (l) => !have.has(`${l.title}\n${l.body.trim()}`); };
@@ -182,7 +182,7 @@ export function planAbsorb(target, opts) {
 function packRule(ref) {
   const at = ref.indexOf(':'), book = shelf().find((b) => b.name === ref.slice(0, at) || b.id === ref.slice(0, at)), id = ref.slice(at + 1);
   if (at < 0 || !book) throw new Error(`${ref} is not a rule from a book on your list. Use the id a brief gives, like pack:motion.ease-out`);
-  if (book.role === 'personal') throw new Error('That is your own rule. Retire it instead: larp retire <id>');
+  if (book.role === 'personal') throw new Error('That is your own rule. Retire it instead: grimlaw retire <id>');
   const law = loadAtoms([openBook(book.root)]).byId.get(id);
   if (law?.kind !== 'law') throw new Error(`no law ${id} in ${book.name}`);
   return { book, id, law };
@@ -198,7 +198,7 @@ export const commands = {
 
   brief(args, opts) {
     const task = args.join(' ');
-    if (!task) throw new Error('usage: larp brief "<the task in plain words>"');
+    if (!task) throw new Error('usage: grimlaw brief "<the task in plain words>"');
     console.log(composeBrief(open(opts), task, +opts.chars || undefined).text);
   },
 
@@ -211,7 +211,7 @@ export const commands = {
     const { home } = homeOnly(opts);
     const [kind, ...rest] = args;
     const title = rest.join(' ');
-    if (!KINDS.includes(kind) || !title) throw new Error('usage: larp new <law|case|lens|knowledge|reference> [--domain d] <title>');
+    if (!KINDS.includes(kind) || !title) throw new Error('usage: grimlaw new <law|case|lens|knowledge|reference> [--domain d] <title>');
     const domain = opts.domain || 'general', slug = slugify(title), d = today();
     const id = { law: `${domain}.${slug}`, case: `case.${d}-${slug}`, lens: `lens.${slug}`, knowledge: `know.${domain}.${slug}`, reference: `ref.${slug}` }[kind];
     const dir = join(home.root, 'atoms', KIND_DIR[kind], kind === 'law' || kind === 'knowledge' ? domain : '');
@@ -234,7 +234,7 @@ export const commands = {
       save(c);
       return console.log(`Added their words to ${opts.add}. Fill in its ## Lesson from them, then link it to a law if one says the same.`);
     }
-    if (!opts.said || !title) throw new Error('usage: larp capture --said "their exact words" --shown "what they were looking at" [--verdict praise|reject] [--project P] [--law id] <short title>');
+    if (!opts.said || !title) throw new Error('usage: grimlaw capture --said "their exact words" --shown "what they were looking at" [--verdict praise|reject] [--project P] [--law id] <short title>');
     if (opts.law) need(byId, opts.law);
     const d = today(), dir = join(home.root, 'atoms/cases'), name = slugify(title);
     let slug = name;
@@ -244,16 +244,16 @@ export const commands = {
     writeFileSync(path, serialise({ id: `case.${d}-${slug}`, kind: 'case', title, status: 'approved', since: d, by: opts.machine || home.config.machine || hostname(), keywords: opts.verdict ? [opts.verdict] : [], projects: opts.project ? [opts.project] : [], links: { example_of: opts.law ? [opts.law] : [] },
       body: `## Shown\n\n${opts.shown || ''}\n\n## Verdict\n\n> ${opts.said}\n\n## Change\n\n## Lesson\n` }));
     console.log(path);
-    if (!saysWhy(opts.said)) console.log(`\nTheir words don't say what ${opts.verdict === 'reject' ? 'was wrong' : 'worked'}. Ask them one short question now ("${opts.verdict === 'reject' ? 'What bothers you most about it?' : 'What did you like most about it?'}"), then save the answer: larp capture --add case.${d}-${slug} --said "their answer"`);
+    if (!saysWhy(opts.said)) console.log(`\nTheir words don't say what ${opts.verdict === 'reject' ? 'was wrong' : 'worked'}. Ask them one short question now ("${opts.verdict === 'reject' ? 'What bothers you most about it?' : 'What did you like most about it?'}"), then save the answer: grimlaw capture --add case.${d}-${slug} --said "their answer"`);
     if (!opts.law && !saysWhy(opts.said)) return;
-    if (opts.law) return console.log('Linked. Run `larp index` to strengthen the law.');
+    if (opts.law) return console.log('Linked. Run `grimlaw index` to strengthen the law.');
     const laws = atoms.filter((a) => a.kind === 'law' && a.status !== 'retired' && !a.links.superseded_by.length);
     const index = buildIndex(laws), terms = queryTerms(`${title} ${opts.said} ${opts.shown || ''}`, C), real = realMatch(index, terms);
     const hits = score(index, terms, byId).filter((r, i, all) => real(r.s) && r.s >= all[0].s * .7).slice(0, 3);
-    if (!hits.length) return console.log('\nNo law is close to this, so leave it unlinked. When another case says the same thing, `larp distill --write` drafts one.');
+    if (!hits.length) return console.log('\nNo law is close to this, so leave it unlinked. When another case says the same thing, `grimlaw distill --write` drafts one.');
     console.log('\nNot linked yet. The closest laws, if one says the same thing:');
     hits.forEach((r, i) => console.log(`  ${i + 1}. ${short(r.a)}\n     ${firstSentence(r.a.body)}`));
-    console.log(`\nLink the one that does: larp link case.${d}-${slug} example_of <law id>. If none does, leave it; \`larp distill\` finds its law once another case says the same.`);
+    console.log(`\nLink the one that does: grimlaw link case.${d}-${slug} example_of <law id>. If none does, leave it; \`grimlaw distill\` finds its law once another case says the same.`);
   },
 
   index(args, opts) {
@@ -276,7 +276,7 @@ export const commands = {
     const domains = [...new Set(of('law').map((a) => a.domain))].sort((x, y) => (order.indexOf(x) + 1 || 999) - (order.indexOf(y) + 1 || 999) || x.localeCompare(y));
     const amendedBy = new Map();
     for (const a of atoms) for (const id of a.links.amends) (amendedBy.get(id) || amendedBy.set(id, []).get(id)).push(a.id);
-    const idx = ['# Index', '', `${atoms.length} atoms: ${KINDS.map((k) => `${of(k).length} ${k}`).join(', ')}. Generated by \`larp index\`; do not edit.`, ''];
+    const idx = ['# Index', '', `${atoms.length} atoms: ${KINDS.map((k) => `${of(k).length} ${k}`).join(', ')}. Generated by \`grimlaw index\`; do not edit.`, ''];
     for (const d of domains) {
       idx.push(`## ${d}`, '');
       for (const a of ordered(of('law').filter((x) => x.domain === d))) idx.push(`- ${badge(a)}[${a.title}](../${rel(home, a.path)}) \`${a.id}\`${a.status !== 'approved' ? ` *${a.status}*` : ''}`);
@@ -285,7 +285,7 @@ export const commands = {
     for (const k of ['lens', 'knowledge', 'reference']) if (of(k).length) idx.push(`## ${k}`, '', ...of(k).map((a) => `- [${a.title}](../${rel(home, a.path)}) \`${a.id}\``), '');
     writeFileSync(join(views, 'INDEX.md'), idx.join('\n'));
     const title = home.config.lawsTitle || `${home.config.owner ? `${home.config.owner}'s` : 'The'} laws`;
-    const laws = [`# ${title}`, '', 'Generated by larp; do not edit. Change the atoms, then run `larp index`. Search with `larp find <words>`; before a task, run `larp brief "<task>"`.', '',
+    const laws = [`# ${title}`, '', 'Generated by grimlaw; do not edit. Change the atoms, then run `grimlaw index`. Search with `grimlaw find <words>`; before a task, run `grimlaw brief "<task>"`.', '',
       'Tags read [force · scope · basis]. NEVER and ALWAYS are hard rules; DEFAULT holds unless there is a reason; MAYBE is worth trying; SPEC is an approved design for one project only. A scope names the medium or project a law is limited to; none means everywhere. "industry" marks common practice rather than the owner\'s own taste.', ''];
     for (const d of domains) {
       laws.push(`## ${d}`, '');
@@ -346,9 +346,9 @@ export const commands = {
       const bad = a.kind === 'law' ? validLaw(a, home) : [];
       return `${String(i + 1).padStart(3)}. ${badge(a)}${a.title}\n     ${firstSentence(a.body)}${bad.length ? `\n     needs ${bad.join(', ')} before it can be approved` : ''}`;
     });
-    if (drafts.length) console.log(`\n  Approve by number: larp approve 1 3   ·   retire: larp retire 2   ·   or run larp review in a terminal to go through them one by one.`);
+    if (drafts.length) console.log(`\n  Approve by number: grimlaw approve 1 3   ·   retire: grimlaw retire 2   ·   or run grimlaw review in a terminal to go through them one by one.`);
     sec('Cases not linked to any law', loose, (a) => `   - ${a.title}${quotes(a)[0] ? `\n     > ${quotes(a)[0]}` : ''}`);
-    if (loose.length) console.log('\n  Run `larp distill` to group them and find or draft their laws.');
+    if (loose.length) console.log('\n  Run `grimlaw distill` to group them and find or draft their laws.');
     sec('Contradictions to resolve', fights, (a) => `   - ${a.title}  ↔  ${a.links.contradicts.map((id) => byId.get(id)?.title || id).join(', ')}`);
     sec('Knowledge without sources', thin, (a) => `   - ${a.title}`);
     if (!drafts.length && !loose.length && !fights.length && !thin.length) console.log('\nNothing waiting.');
@@ -356,11 +356,11 @@ export const commands = {
 
   approve(args, opts) {
     const { home, byId } = homeOnly(opts);
-    if (!args.length) throw new Error('usage: larp approve <number from larp review, or id> …');
+    if (!args.length) throw new Error('usage: grimlaw approve <number from grimlaw review, or id> …');
     for (const id of recall(home, args)) {
       const a = need(byId, id);
       const bad = a.kind === 'law' ? validLaw(a, home) : [];
-      if (bad.length) { console.error(`${id}: set ${bad.join(', ')} first, e.g. larp set ${id} force always`); process.exitCode = 1; continue; }
+      if (bad.length) { console.error(`${id}: set ${bad.join(', ')} first, e.g. grimlaw set ${id} force always`); process.exitCode = 1; continue; }
       if (a.kind === 'knowledge' && !(a.sources || []).length) { console.error(`${id}: add sources first`); process.exitCode = 1; continue; }
       a.status = 'approved'; save(a);
       console.log(`approved ${id}`);
@@ -369,7 +369,7 @@ export const commands = {
 
   retire(args, opts) {
     const { byId } = homeOnly(opts);
-    if (!args.length) throw new Error('usage: larp retire <number from larp review, or id> [--reason "why"]');
+    if (!args.length) throw new Error('usage: grimlaw retire <number from grimlaw review, or id> [--reason "why"]');
     for (const id of recall(homeOnly(opts).home, args)) {
       const a = need(byId, id);
       a.status = 'retired';
@@ -384,7 +384,7 @@ export const commands = {
     const [id, field, ...value] = args;
     const v = value.join(' ');
     const FIELDS = ['title', 'body', 'status', 'force', 'scope', 'basis', 'domain', 'since', 'confidence', 'keywords', 'projects', 'sources'];
-    if (!id || !FIELDS.includes(field) || !v) throw new Error(`usage: larp set <id> <${FIELDS.join('|')}> <value>  (lists: comma-separated)`);
+    if (!id || !FIELDS.includes(field) || !v) throw new Error(`usage: grimlaw set <id> <${FIELDS.join('|')}> <value>  (lists: comma-separated)`);
     const a = need(byId, id);
     if (field === 'status' && !['draft', 'approved', 'retired'].includes(v)) throw new Error('status must be draft|approved|retired');
     if (field === 'force' && !FORCES.includes(v)) throw new Error(`force must be ${FORCES.join('|')}`);
@@ -399,7 +399,7 @@ export const commands = {
   link(args, opts) {
     const { byId } = homeOnly(opts);
     const [from, type, ...to] = args;
-    if (!from || !LINK_TYPES.includes(type) || !to.length) throw new Error(`usage: larp link <id> <${LINK_TYPES.join('|')}> <id> [<id>…]`);
+    if (!from || !LINK_TYPES.includes(type) || !to.length) throw new Error(`usage: grimlaw link <id> <${LINK_TYPES.join('|')}> <id> [<id>…]`);
     const a = need(byId, from);
     for (const t of to) {
       if (t === from) throw new Error('an atom cannot link to itself');
@@ -414,7 +414,7 @@ export const commands = {
   unlink(args, opts) {
     const { byId } = homeOnly(opts);
     const [from, type, ...to] = args;
-    if (!from || !LINK_TYPES.includes(type) || !to.length) throw new Error(`usage: larp unlink <id> <${LINK_TYPES.join('|')}> <id> [<id>…]`);
+    if (!from || !LINK_TYPES.includes(type) || !to.length) throw new Error(`usage: grimlaw unlink <id> <${LINK_TYPES.join('|')}> <id> [<id>…]`);
     const a = need(byId, from);
     for (const t of to) {
       a.links[type] = a.links[type].filter((x) => x !== t);
@@ -427,7 +427,7 @@ export const commands = {
 
   supersede(args, opts) {
     const [oldId, newId] = args;
-    if (!oldId || !newId) throw new Error('usage: larp supersede <old id> <new id>   (the new atom replaces the old; the old stays for history)');
+    if (!oldId || !newId) throw new Error('usage: grimlaw supersede <old id> <new id>   (the new atom replaces the old; the old stays for history)');
     commands.link([newId, 'supersedes', oldId], opts);
     console.log(`${oldId} now drops out of briefs; ${newId} takes its place.`);
   },
@@ -448,7 +448,7 @@ export const commands = {
         if (sim >= threshold) pairs.push({ a: laws[i], b: laws[j], sim });
       }
       if (!pairs.length) return console.log(`No two laws look alike above ${threshold} (--threshold to adjust).`);
-      console.log(`# Laws that may say the same thing (${pairs.length})\n\nFor each pair: if it's one rule, keep the stronger and \`larp supersede <weaker> <stronger>\`; if they're siblings, \`larp link <a> related <b>\` and they stop showing here.\n`);
+      console.log(`# Laws that may say the same thing (${pairs.length})\n\nFor each pair: if it's one rule, keep the stronger and \`grimlaw supersede <weaker> <stronger>\`; if they're siblings, \`grimlaw link <a> related <b>\` and they stop showing here.\n`);
       for (const { a, b, sim } of pairs.sort((x, y) => y.sim - x.sim).slice(0, +(opts.n || 15))) {
         console.log(`${sim.toFixed(2)}  ${badge(a)}${a.id}\n      ${firstSentence(a.body)}\n      ${badge(b)}${b.id}\n      ${firstSentence(b.body)}\n`);
       }
@@ -456,7 +456,7 @@ export const commands = {
     }
     const threshold = +(opts.threshold || .3);
     const cases = atoms.filter((a) => a.kind === 'case' && a.status !== 'retired' && !a.links.example_of.length);
-    if (!cases.length) return console.log('Every case is linked to a law. Try `larp distill --all` to look for laws that say the same thing.');
+    if (!cases.length) return console.log('Every case is linked to a law. Try `grimlaw distill --all` to look for laws that say the same thing.');
     const vec = vectors([...cases, ...laws], (x) => (x.kind === 'case' ? caseText(x) : `${x.title} ${x.body}`), C);
     const cv = vec.slice(0, cases.length), lv = vec.slice(cases.length);
     // group cases: union-find over pairs above the threshold
@@ -481,7 +481,7 @@ export const commands = {
       if (near && near.s >= .28) {
         console.log(`\n## ${group.length > 1 ? `${group.length} cases` : '1 case'} that ${near.l.id} already covers (similarity ${near.s.toFixed(2)})\n`);
         for (const c of group) console.log(`- ${c.id}${quotes(c)[0] ? `: "${quotes(c)[0]}"` : ''}`);
-        console.log(`  larp link ${group.map((c) => c.id).join(' ')} … — run once per case: larp link <case> example_of ${near.l.id}`);
+        console.log(`  grimlaw link ${group.map((c) => c.id).join(' ')} … — run once per case: grimlaw link <case> example_of ${near.l.id}`);
       } else if (group.length > 1) {
         console.log(`\n## A new law in the making: ${group.length} cases${shared.length ? ` about ${shared.slice(0, 4).join(', ')}` : ''}\n`);
         for (const c of group) console.log(`- ${c.id}${quotes(c)[0] ? `: "${quotes(c)[0]}"` : ''}`);
@@ -513,7 +513,7 @@ export const commands = {
 
   import(args, opts) {
     const [file] = args;
-    if (!file) throw new Error('usage: larp import <rules.md> [--domain d] [--write] [--approve]   (CLAUDE.md, AGENTS.md, .cursorrules or any markdown list of rules)');
+    if (!file) throw new Error('usage: grimlaw import <rules.md> [--domain d] [--write] [--approve]   (CLAUDE.md, AGENTS.md, .cursorrules or any markdown list of rules)');
     const { home, byId, laws, cases, have } = planImport(file, opts);
     const byDomain = {};
     for (const l of laws) byDomain[l.domain] = (byDomain[l.domain] || 0) + 1;
@@ -539,12 +539,12 @@ export const commands = {
       writeFileSync(join(dir, `${id.slice(l.domain.length + 1)}.md`), serialise(law));
       nl++;
     }
-    console.log(`\nWrote ${nl} laws (${status}) and ${nc} cases.\nForce is guessed from wording and every scope starts as universal, so go through them: \`larp review\`, \`larp set <id> force|scope|basis <value>\`, then \`larp distill --all\` for duplicates and \`larp index\`.`);
+    console.log(`\nWrote ${nl} laws (${status}) and ${nc} cases.\nForce is guessed from wording and every scope starts as universal, so go through them: \`grimlaw review\`, \`grimlaw set <id> force|scope|basis <value>\`, then \`grimlaw distill --all\` for duplicates and \`grimlaw index\`.`);
   },
 
   absorb(args, opts) {
     const [target] = args;
-    if (!target) throw new Error('usage: larp absorb <SKILL.md | skill folder> [--domain d] [--write]   (turn a skill into draft laws in your book)');
+    if (!target) throw new Error('usage: grimlaw absorb <SKILL.md | skill folder> [--domain d] [--write]   (turn a skill into draft laws in your book)');
     const { home, byId, files, name, meta, domain, found, report, have } = planAbsorb(target, opts);
     console.log(`Skill "${name}": ${found.length} rules in ${files.length} file${files.length > 1 ? 's' : ''}${have ? `, ${have} more already in your book` : ''}${meta.description ? `\n${String(meta.description).slice(0, 220)}` : ''}`);
     const overlaps = report.filter((r) => r.best);
@@ -559,7 +559,7 @@ export const commands = {
     const unique = (id) => { let x = id; for (let k = 2; used.has(x); k++) x = `${id}-${k}`; used.add(x); return x; };
     mkdirSync(join(home.root, 'atoms', 'references'), { recursive: true });
     writeFileSync(join(home.root, 'atoms', 'references', `skill-${slugify(name)}.md`), serialise({ id: refId, kind: 'reference', title: `Skill: ${name}`, status: 'approved', since: today(), keywords: ['skill', 'absorbed'], projects: [], links: {},
-      body: `${meta.description ? `${meta.description}\n\n` : ''}Absorbed from \`${target}\` on ${today()}: ${found.length} rules became draft laws in the ${domain} domain. Approve the ones you agree with (\`larp approve\`), change them to fit you, and retire the rest.` }));
+      body: `${meta.description ? `${meta.description}\n\n` : ''}Absorbed from \`${target}\` on ${today()}: ${found.length} rules became draft laws in the ${domain} domain. Approve the ones you agree with (\`grimlaw approve\`), change them to fit you, and retire the rest.` }));
     let n = 0;
     for (const r of report) {
       const id = unique(`${domain}.${slugify(r.l.title)}`);
@@ -569,16 +569,16 @@ export const commands = {
       writeFileSync(join(dir, `${id.slice(domain.length + 1)}.md`), serialise({ id, kind: 'law', title: r.l.title, domain, status: 'draft', since: today(), keywords: ['absorbed', `skill:${slugify(name)}`], projects: [], force: r.l.force, scope: 'universal', basis: 'consensus', links, body: r.l.body }));
       n++;
     }
-    console.log(`\nAbsorbed ${n} draft laws into ${domain}, linked to ${refId}. Possible clashes are marked as contradictions so \`larp review\` shows them; overlaps are linked as related.\nNext: \`larp review\`, approve what you agree with (set basis to taste when you adopt it), retire the rest, then \`larp index\`.`);
+    console.log(`\nAbsorbed ${n} draft laws into ${domain}, linked to ${refId}. Possible clashes are marked as contradictions so \`grimlaw review\` shows them; overlaps are linked as related.\nNext: \`grimlaw review\`, approve what you agree with (set basis to taste when you adopt it), retire the rest, then \`grimlaw index\`.`);
   },
 
   sync(args, opts) {
     const { home } = homeOnly(opts);
-    const r = syncBook(home.root, args.length ? args.join(' ') : 'larp sync');
-    if (!r.remote) return console.log(`${r.committed ? 'Committed your changes. ' : 'Nothing new to commit. '}This book has no remote yet: add a private one with git remote add origin <url>, then run larp sync again.`);
+    const r = syncBook(home.root, args.length ? args.join(' ') : 'grimlaw sync');
+    if (!r.remote) return console.log(`${r.committed ? 'Committed your changes. ' : 'Nothing new to commit. '}This book has no remote yet: add a private one with git remote add origin <url>, then run grimlaw sync again.`);
     console.log(`${r.committed ? 'Committed, ' : ''}${r.pulled ? 'pulled new work, ' : 'up to date, '}pushed to ${r.remote}.`);
     if (r.pulled) commands.index([], opts);
-    if (!home.config.sync?.auto) console.log('Tip: set "sync": { "auto": true } in larp.json to do this after every change.');
+    if (!home.config.sync?.auto) console.log('Tip: set "sync": { "auto": true } in grimlaw.json to do this after every change.');
   },
 
   stats(args, opts) {
@@ -591,10 +591,10 @@ export const commands = {
 
   init(args, opts) {
     const dir = expand(args[0] || '.');
-    if (existsSync(join(dir, 'larp.json'))) throw new Error(`${dir} is already a book`);
+    if (existsSync(join(dir, 'grimlaw.json'))) throw new Error(`${dir} is already a book`);
     mkdirSync(dir, { recursive: true });
     for (const name of readdirSync(join(TEMPLATES, 'book'))) cpSync(join(TEMPLATES, 'book', name), join(dir, name.replace(/^git/, '.git')), { recursive: true });
-    const cfgPath = join(dir, 'larp.json');
+    const cfgPath = join(dir, 'grimlaw.json');
     const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
     cfg.name = opts.name || basename(dir);
     if (opts.owner) cfg.owner = opts.owner;
@@ -603,12 +603,12 @@ export const commands = {
     writeFileSync(agents, readFileSync(agents, 'utf8').replaceAll('{{owner}}', cfg.owner || 'the owner'));
     for (const k of KINDS) mkdirSync(join(dir, 'atoms', KIND_DIR[k]), { recursive: true });
     commands.books(['add', dir], { as: opts.as || 'personal' });
-    console.log(`New book "${cfg.name}" at ${dir}.\nNext: ${cfg.owner ? '' : 'set "owner" in larp.json, '}bring in rules they already have (larp import <file>) or let the book grow from their reactions, and let their agents know it (larp connect).`);
+    console.log(`New book "${cfg.name}" at ${dir}.\nNext: ${cfg.owner ? '' : 'set "owner" in grimlaw.json, '}bring in rules they already have (grimlaw import <file>) or let the book grow from their reactions, and let their agents know it (grimlaw connect).`);
   },
 
   pack(args, opts) {
     const [folder] = args;
-    if (!folder) throw new Error('usage: larp pack <folder> [--name "Motion school"] [--domain motion,layout] [--law <id>,<id>] [--skip <id>,<id>] [--write]   (a clean copy of your general rules for other people)');
+    if (!folder) throw new Error('usage: grimlaw pack <folder> [--name "Motion school"] [--domain motion,layout] [--law <id>,<id>] [--skip <id>,<id>] [--write]   (a clean copy of your general rules for other people)');
     const { home, atoms } = homeOnly(opts), dir = expand(folder), list = (v) => (v || '').split(',').map((x) => x.trim()).filter(Boolean), old = openPack(dir)?.config.pack || {};
     const pick = { domains: opts.domain ? list(opts.domain) : old.domains || [], ids: opts.law ? list(opts.law) : old.ids || [], skip: [...new Set([...(old.skip || []), ...list(opts.skip)])] };
     for (const id of [...pick.ids, ...list(opts.skip)]) if (!atoms.some((a) => a.id === id)) throw new Error(`no atom ${id}`);
@@ -617,20 +617,20 @@ export const commands = {
     if (opts.write === undefined) {
       console.log(`# ${opts.name || 'Pack'}: exactly what others would read\n\n${laws.length} rules and ${plan.atoms.length - laws.length} questions. No cases, no quotes, no project names. Nothing is written yet.\n`);
       for (const a of plan.atoms) console.log(`## ${badge(a)}${a.title}\n\`${a.id}\`${a.trimmed ? ' · shortened to keep your own words and projects out' : ''}\n\n${a.body}\n`);
-      if (plan.names.length) console.log(`# Names still in the text: is each one fine to be public?\n\n${plan.names.map((n) => `- ${n.name}: ${n.ids.join(', ')}`).join('\n')}\n\nLeave a rule out with --skip <id>. To keep a name out of every pack, add it to "private": ["…"] in larp.json.\n`);
+      if (plan.names.length) console.log(`# Names still in the text: is each one fine to be public?\n\n${plan.names.map((n) => `- ${n.name}: ${n.ids.join(', ')}`).join('\n')}\n\nLeave a rule out with --skip <id>. To keep a name out of every pack, add it to "private": ["…"] in grimlaw.json.\n`);
       if (plan.kept.length) console.log(`# Kept back (${plan.kept.length})\n\n${plan.kept.map((k) => `- ${k.title}: ${k.why}`).join('\n')}\n`);
       return console.log('Show the owner all of it. When they agree, run the same command with --write.');
     }
     mkdirSync(dir, { recursive: true });
     const { version, news, same } = writePack(dir, { home, plan, pick, name: opts.name, nerves: readFileSync(join(TEMPLATES, 'book', 'nerves.json'), 'utf8'), date: today() });
     if (same) return console.log(`${dir} already has exactly these rules (version ${version}).`);
-    console.log(`Wrote version ${version} to ${dir}: ${news.added.length} new, ${news.changed.length} changed, ${news.gone.length} gone. It is only a folder on this computer.\nTo share it, put the folder in its own public git repository. Anyone can then run: larp books add github:<user>/<repo>`);
+    console.log(`Wrote version ${version} to ${dir}: ${news.added.length} new, ${news.changed.length} changed, ${news.gone.length} gone. It is only a folder on this computer.\nTo share it, put the folder in its own public git repository. Anyone can then run: grimlaw books add github:<user>/<repo>`);
   },
 
   adopt(args, opts) {
-    if (!args.length) throw new Error('usage: larp adopt <pack>:<id> …   (copy a rule from a team book or pack into yours, as a draft)');
+    if (!args.length) throw new Error('usage: grimlaw adopt <pack>:<id> …   (copy a rule from a team book or pack into yours, as a draft)');
     const root = homeRoot(opts);
-    if (!root) throw new Error('No book of your own yet. Make one first with larp init.');
+    if (!root) throw new Error('No book of your own yet. Make one first with grimlaw init.');
     const { home, atoms, byId } = homeOnly({ book: root });
     for (const ref of args) {
       const { book, law: a } = packRule(ref);
@@ -644,7 +644,7 @@ export const commands = {
     }
   },
 
-  mute(args, opts) { for (const ref of args) { const { book, id } = packRule(ref); skipRule(book.root, id, true); console.log(`Agents no longer follow ${ref}. larp unmute "${ref}" brings it back.`); } },
+  mute(args, opts) { for (const ref of args) { const { book, id } = packRule(ref); skipRule(book.root, id, true); console.log(`Agents no longer follow ${ref}. grimlaw unmute "${ref}" brings it back.`); } },
   unmute(args, opts) { for (const ref of args) { const { book, id } = packRule(ref); skipRule(book.root, id, false); console.log(`Agents follow ${ref} again.`); } },
 
   books(args, opts) {
@@ -654,7 +654,7 @@ export const commands = {
     if (sub === 'on' || sub === 'off') { readBook(name, sub === 'on'); return console.log(sub === 'on' ? 'agents read it again' : 'agents no longer read it'); }
     if (sub === 'update' || sub === 'news') {
       const books = fromGit(name);
-      if (!books.length) return console.log('No books came from git. Add one with `larp books add github:user/repo`.');
+      if (!books.length) return console.log('No books came from git. Add one with `grimlaw books add github:user/repo`.');
       for (const b of books) {
         const news = peekUpdate(b);
         if (sub === 'update') takeUpdate(b, news.to);
@@ -663,59 +663,59 @@ export const commands = {
         for (const a of news.changed) console.log(`  changed  ${badge(a)}${a.title}\n           was: ${firstSentence(a.was.body)}\n           now: ${firstSentence(a.body)}`);
         for (const a of news.gone) console.log(`  gone     ${badge(a)}${a.title}`);
       }
-      return sub === 'news' ? console.log('\nNothing changed yet. larp books update takes the newer rules.') : undefined;
+      return sub === 'news' ? console.log('\nNothing changed yet. grimlaw books update takes the newer rules.') : undefined;
     }
     const { books } = readRegistry();
-    if (!books.length) return console.log(`No books registered (${registryPath()}). Add one with \`larp books add <path> --as personal|team|pack\`.`);
+    if (!books.length) return console.log(`No books registered (${registryPath()}). Add one with \`grimlaw books add <path> --as personal|team|pack\`.`);
     for (const b of books) console.log(`${b.as.padEnd(9)} ${b.path}${b.source ? `  (from ${b.source})` : ''}${b.off ? '  (off: agents do not read it)' : ''}`);
   },
 };
 
-export const HELP = `larp: Learned Agent Reasoning Patterns
+export const HELP = `grimlaw: your judgement, written down once and followed by every agent
 
 Read
-  larp brief "<task>"         what an agent reads before starting a task
-  larp find <words>           search (--kind law|case|lens|knowledge|reference, --n 20)
-  larp show <id>              print an atom
+  grimlaw brief "<task>"         what an agent reads before starting a task
+  grimlaw find <words>           search (--kind law|case|lens|knowledge|reference, --n 20)
+  grimlaw show <id>              print an atom
 Grow
-  larp capture --said "…" --shown "…" [--verdict praise|reject] [--project P] [--law id] <title>
-  larp capture --add <case> --said "…"          add more of their words to a case
-  larp new <kind> [--domain d] [--force f --scope s --basis b] <title>
+  grimlaw capture --said "…" --shown "…" [--verdict praise|reject] [--project P] [--law id] <title>
+  grimlaw capture --add <case> --said "…"          add more of their words to a case
+  grimlaw new <kind> [--domain d] [--force f --scope s --basis b] <title>
 Start
-  larp import <rules.md> [--domain d] [--write] [--approve]   turn CLAUDE.md, AGENTS.md or .cursorrules into a book
-  larp absorb <SKILL.md | skill folder> [--domain d] [--write]   take a skill into your book as draft laws
+  grimlaw import <rules.md> [--domain d] [--write] [--approve]   turn CLAUDE.md, AGENTS.md or .cursorrules into a book
+  grimlaw absorb <SKILL.md | skill folder> [--domain d] [--write]   take a skill into your book as draft laws
 Review
-  larp review                 go through drafts one by one (in a terminal), or list what is waiting (--list)
-  larp approve 1 3            approve by number from the last review (ids work too)
-  larp retire 2 [--reason "…"]
-  larp set <id> <field> <value>         title|body|status|force|scope|basis|domain|since|confidence|keywords|projects|sources
-  larp link <id> <type> <id>…           derived_from|example_of|related|supersedes|superseded_by|amends|exception_to|contradicts
-  larp unlink <id> <type> <id>…         larp supersede <old> <new>
-  larp distill [--write] [--domain d]   group unlinked cases; find their law or draft one
-  larp distill --all                    find laws whose cases say the same thing
+  grimlaw review                 go through drafts one by one (in a terminal), or list what is waiting (--list)
+  grimlaw approve 1 3            approve by number from the last review (ids work too)
+  grimlaw retire 2 [--reason "…"]
+  grimlaw set <id> <field> <value>         title|body|status|force|scope|basis|domain|since|confidence|keywords|projects|sources
+  grimlaw link <id> <type> <id>…           derived_from|example_of|related|supersedes|superseded_by|amends|exception_to|contradicts
+  grimlaw unlink <id> <type> <id>…         grimlaw supersede <old> <new>
+  grimlaw distill [--write] [--domain d]   group unlinked cases; find their law or draft one
+  grimlaw distill --all                    find laws whose cases say the same thing
 Maintain
-  larp view                   open your book in the browser to browse, approve and resolve (--file: just build views/book.html)
-  larp index                  tag atoms, link cases to laws, rebuild views/
-  larp check                  broken links, duplicates, contradictions, leaked project facts
-  larp eval                   your exam: what searches find and what briefs bring up (evals/queries.json)
-  larp stats
-Agents (you talk, they run larp)
-  larp connect                teach every agent on this machine about your book and remind them to save your reactions
-  larp disconnect             take that out of every agent again
-  larp guide                  what an agent should run for anything you ask; also how to set up a first book
-  larp look <file|url>        phone and desktop screenshots, light and dark, so an agent sees its work before showing it
-  larp open                   open the app in the browser and keep it running in the background (larp close stops it)
+  grimlaw view                   open your book in the browser to browse, approve and resolve (--file: just build views/book.html)
+  grimlaw index                  tag atoms, link cases to laws, rebuild views/
+  grimlaw check                  broken links, duplicates, contradictions, leaked project facts
+  grimlaw eval                   your exam: what searches find and what briefs bring up (evals/queries.json)
+  grimlaw stats
+Agents (you talk, they run grimlaw)
+  grimlaw connect                teach every agent on this machine about your book and remind them to save your reactions
+  grimlaw disconnect             take that out of every agent again
+  grimlaw guide                  what an agent should run for anything you ask; also how to set up a first book
+  grimlaw look <file|url>        phone and desktop screenshots, light and dark, so an agent sees its work before showing it
+  grimlaw open                   open the app in the browser and keep it running in the background (grimlaw close stops it)
 
 Sync and serve
-  larp sync                   commit, pull and push the book (auto with "sync": {"auto": true} in larp.json)
-  larp serve [--port 7337] [--host 127.0.0.1] [--token T] [--owner-token O]   MCP over HTTP at /mcp and the book page at /; the owner token also allows approving
+  grimlaw sync                   commit, pull and push the book (auto with "sync": {"auto": true} in grimlaw.json)
+  grimlaw serve [--port 7337] [--host 127.0.0.1] [--token T] [--owner-token O]   MCP over HTTP at /mcp and the book page at /; the owner token also allows approving
 Agents without a shell
-  larp mcp --book <path>      MCP server over stdio (read, capture, draft; approving stays with the owner)
+  grimlaw mcp --book <path>      MCP server over stdio (read, capture, draft; approving stays with the owner)
 Books
-  larp pack <folder> [--name N] [--domain d,d] [--write]   a clean copy of your general rules to share: no cases, quotes or project names
-  larp adopt <pack:id>        copy a rule from a pack into your book as a draft
-  larp mute <pack:id>         stop agents following one rule of a pack (larp unmute brings it back)
-  larp init [dir] [--owner Name] [--as personal|team|pack]
-  larp books [add <path|github:user/repo|git url> --as personal|team|pack | remove <book> | on <book> | off <book> | news | update]
+  grimlaw pack <folder> [--name N] [--domain d,d] [--write]   a clean copy of your general rules to share: no cases, quotes or project names
+  grimlaw adopt <pack:id>        copy a rule from a pack into your book as a draft
+  grimlaw mute <pack:id>         stop agents following one rule of a pack (grimlaw unmute brings it back)
+  grimlaw init [dir] [--owner Name] [--as personal|team|pack]
+  grimlaw books [add <path|github:user/repo|git url> --as personal|team|pack | remove <book> | on <book> | off <book> | news | update]
 
 Options: --book <path> reads only that book.`;
