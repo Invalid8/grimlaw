@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { look } from '../src/look.mjs';
@@ -36,4 +36,12 @@ test('a phone screenshot is a phone, as long as the page, and a page that is not
   assert.deepEqual(size(shots[0]), [390, 2000]);
   assert.deepEqual(size(shots[1]), [1440, 2000]);
   await assert.rejects(look('http://127.0.0.1:9/', { out: join(dir, 'none') }), /Could not open/);
+});
+
+test('a browser that never answers is an error, not an endless wait', { skip: process.platform === 'win32' && 'needs a shell script as the browser' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'grimlaw-look-test-')), silent = join(dir, 'browser');
+  writeFileSync(silent, '#!/bin/sh\nexec sleep 60\n');
+  chmodSync(silent, 0o755);
+  process.env.GRIMLAW_BROWSER = silent;
+  try { await assert.rejects(look(join(dir, 'page.html'), { out: join(dir, 'shots'), patience: 300 }), /never answered/); } finally { delete process.env.GRIMLAW_BROWSER; }
 });

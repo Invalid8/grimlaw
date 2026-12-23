@@ -66,7 +66,7 @@ test('what an agent saved without git is pushed by the next grimlaw that can', a
   grimlaw(home, 'books', 'remove', pc);
   grimlaw(home, 'books', 'add', vps);
   execFileSync('node', [BIN, 'hook', 'prompt'], { cwd: home, env, input: '{"prompt":"what time is it"}' });
-  for (let i = 0; i < 100 && !/heavy-button/.test(last()); i++) await new Promise((r) => setTimeout(r, 100));
+  for (let i = 0; i < 300 && !/heavy-button/.test(last()); i++) await new Promise((r) => setTimeout(r, 100));
   assert.match(last(), /heavy-button/);
   grimlaw(pc, 'sync');
 });

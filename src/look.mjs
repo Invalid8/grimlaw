@@ -5,17 +5,18 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 
 const SIZES = [['phone', 390, 844], ['desktop', 1440, 900]];
-const TALLEST = 6000, SETTLE = 2500;
+const TALLEST = 6000, SETTLE = 2500, PATIENCE = 30_000;
 const PLACES = {
   linux: ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge', 'brave-browser'].flatMap((n) => [`/usr/bin/${n}`, `/snap/bin/${n}`]),
   darwin: ['Google Chrome', 'Chromium', 'Microsoft Edge', 'Brave Browser'].map((n) => `/Applications/${n}.app/Contents/MacOS/${n}`),
   win32: [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean).flatMap((d) => [join(d, 'Google', 'Chrome', 'Application', 'chrome.exe'), join(d, 'Microsoft', 'Edge', 'Application', 'msedge.exe')]),
 };
 const BLOCKED = 'The browser could not run here, most likely because a sandbox blocks it. Ask to run grimlaw look outside the sandbox.';
+const SILENT = 'The browser opened but never answered. Close other copies of it and try again, or set GRIMLAW_BROWSER to another Chrome or Edge.';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // The browser's own remote control, over a pipe.
-function control(bin, profile) {
+function control(bin, profile, patience) {
   const child = spawn(bin, ['--headless=new', '--remote-debugging-pipe', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--allow-file-access-from-files', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const waiting = new Map(), events = [];
   let id = 0, rest = '';
@@ -34,8 +35,9 @@ function control(bin, profile) {
   });
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     if (child.exitCode !== null || child.signalCode) return reject(new Error(BLOCKED));
-    waiting.set(++id, { resolve, reject });
-    child.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`);
+    const n = ++id, late = setTimeout(() => { waiting.delete(n); reject(new Error(SILENT)); }, patience), settle = (done) => (value) => { clearTimeout(late); done(value); };
+    waiting.set(n, { resolve: settle(resolve), reject: settle(reject) });
+    child.stdio[3].write(`${JSON.stringify({ id: n, method, params, sessionId })}\0`);
   });
   return { send, events, close: async () => { send('Browser.close').catch(() => {}); await Promise.race([closed, wait(5000)]); child.kill(); await Promise.race([closed, wait(3000)]); } };
 }
@@ -43,7 +45,7 @@ function control(bin, profile) {
 // Screenshots of every screen at phone and desktop sizes, light and dark, so an agent sees what it made before showing it.
 // A screen is a page and an address inside it (index.html#/group/trip). Storage fills the browser's saved data with test
 // data for the look only.
-export async function look(targets, { out, storage } = {}) {
+export async function look(targets, { out, storage, patience = PATIENCE } = {}) {
   const bin = [process.env.GRIMLAW_BROWSER, ...(PLACES[process.platform] || [])].find((p) => p && existsSync(p));
   if (!bin) throw new Error('No Chrome, Chromium or Edge found. Install one, or set GRIMLAW_BROWSER to its path.');
   const list = [].concat(targets), data = storage && JSON.parse(readFileSync(resolve(storage), 'utf8')), shots = [];
@@ -52,7 +54,7 @@ export async function look(targets, { out, storage } = {}) {
     const folder = out || shotsFolder();
     mkdirSync(folder, { recursive: true });
     profile = mkdtempSync(join(tmpdir(), 'grimlaw-look-'));
-    browser = control(bin, profile);
+    browser = control(bin, profile, patience);
     for (const [i, target] of list.entries()) {
       const [page, inside] = part(target), label = (inside.replace(/^[?#/]+/, '') || basename(page)).replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'page';
       shots.push(...await Promise.all(['light', 'dark'].flatMap((scheme) => SIZES.map(async ([name, width, height]) => {

@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 
 const BIN = fileURLToPath(new URL('../bin/grimlaw.mjs', import.meta.url));
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-function place() {
+function place(change = {}) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'grimlaw-safety-')));
-  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', COPILOT_HOME: '', XDG_CONFIG_HOME: join(home, 'config'), XDG_DATA_HOME: join(home, 'data'), GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_EDITOR: 'true' };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: '', COPILOT_HOME: '', XDG_CONFIG_HOME: join(home, 'config'), XDG_DATA_HOME: join(home, 'data'), GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_EDITOR: 'true', ...change };
   const run = (cwd, ...args) => { const r = spawnSync('node', [BIN, ...args], { cwd, env, encoding: 'utf8', timeout: 60_000 }); assert.ok(!r.error, `grimlaw ${args.join(' ')}: ${r.error?.code}\n${r.stdout}${r.stderr}`); return { code: r.status, out: r.stdout + r.stderr }; };
   const ok = (cwd, ...args) => { const r = run(cwd, ...args); assert.equal(r.code, 0, r.out); return r.out; };
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -191,7 +191,8 @@ test('pack says why it will not write into a folder that is not a pack', () => {
 });
 
 test('look keeps its screenshots beside the work and out of its git', (t) => {
-  const { home, run, git } = place();
+  // Chrome on Windows never starts under a made-up user folder.
+  const { home, run, git } = place({ USERPROFILE: process.env.USERPROFILE });
   git(home, 'init', '-q');
   write(join(home, 'page.html'), '<p>hello');
   const { out } = run(home, 'look', 'page.html');
