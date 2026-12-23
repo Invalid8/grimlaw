@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { commands, HELP } from '../src/commands.mjs';
-import { findBookRoot, openBook } from '../src/book.mjs';
+import { openBook, VERSION } from '../src/book.mjs';
+import { homeRoot } from '../src/shelf.mjs';
 import { withSync } from '../src/sync.mjs';
 
 const VALUE_FLAGS = new Set(['owner-token', 'book', 'kind', 'n', 'chars', 'domain', 'force', 'scope', 'basis', 'said', 'shown', 'verdict', 'add', 'project', 'law', 'skip', 'owner', 'name', 'as', 'reason', 'threshold', 'port', 'host', 'token', 'machine', 'out', 'storage']);
@@ -12,9 +13,15 @@ for (let i = 0; i < rest.length; i++) {
   const m = rest[i].match(/^--?([\w-]+)$/);
   if (m && VALUE_FLAGS.has(m[1])) opts[m[1]] = rest[++i];
   else if (m && BOOL_FLAGS.has(m[1])) opts[m[1]] = true;
+  else if (['--help', '-h'].includes(rest[i])) opts.help = true;
+  else if (/^--\w/.test(rest[i])) { console.error(`grimlaw ${cmd}: no option ${rest[i]}. grimlaw help lists them.`); process.exit(1); }
   else args.push(rest[i]);
 }
-if (cmd === 'mcp') {
+if (['--version', '-v', 'version'].includes(cmd)) {
+  console.log(VERSION);
+} else if (opts.help) {
+  console.log(HELP.split('\n').filter((line) => new RegExp(`\\bgrimlaw ${cmd}\\b`).test(line)).join('\n') || HELP);
+} else if (cmd === 'mcp') {
   const { serve } = await import('../src/mcp.mjs');
   serve(opts);
 } else if (cmd === 'serve') {
@@ -39,12 +46,14 @@ if (cmd === 'mcp') {
 } else if (cmd === 'view' && (process.stdout.isTTY || opts.server) && !opts.file) {
   const { viewBook } = await import('../src/serve.mjs');
   try { viewBook(opts); } catch (e) { console.error(`grimlaw view: ${e.message}`); process.exit(1); }
-} else if (!cmd || cmd === 'help' || cmd === '--help' || !commands[cmd]) {
+} else if (!cmd || ['help', '--help', '-h'].includes(cmd)) {
   console.log(HELP);
-  process.exit(cmd && !['help', '--help'].includes(cmd) ? 1 : 0);
+} else if (!Object.hasOwn(commands, cmd)) {
+  console.error(`grimlaw: no command ${cmd}. grimlaw help lists them.`);
+  process.exit(1);
 } else {
   try {
-    const root = opts.book ? resolve(opts.book) : findBookRoot();
+    const root = homeRoot(opts);
     const book = root && !opts['no-sync'] ? openBook(root) : null;
     const quietIndex = async () => { const log = console.log; console.log = () => {}; try { commands.index([], opts); } finally { console.log = log; } };
     await withSync(book, cmd, args, () => commands[cmd](args, opts), quietIndex);

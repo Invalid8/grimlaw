@@ -654,6 +654,7 @@ document.addEventListener('alpine:init', () => {
           if (!hit.from.length) { links.set(p.to, hit); out.push(hit); }
           hit.from.push({ id: a.id, link: p.link });
         } else if (p.type === 'twin') out.push({ ...base, key: `twin:${a.path}`, icon: 'copy', tone: 'never', title: 'Two files use the same id', line: `${a.path} and ${p.other} are both called ${a.id}, so links can reach the wrong one. Rename one in its file.`, copy: a.path });
+        else if (p.type === 'text') out.push({ ...base, icon: KIND_ICON[a.kind] || 'hash', tone: 'never', title: p.clash ? 'Two versions are stuck together' : `An approved ${a.kind} was never written`, line: p.clash ? `“${a.title}” still has both sides of a sync clash. Keep the words you want and delete the <<<<<<< lines.` : `“${a.title}” still has the placeholder text, so agents skip it.`, ...(a.kind === 'law' ? { edit: true } : { copy: a.path }) });
         else if (p.type === 'source') out.push({ ...base, icon: 'lightbulb', tone: 'muted', title: 'A research note has no source', line: `“${a.title}” doesn’t say where it came from, so an agent can’t tell how far to trust it.`, copy: a.path });
         else out.push({ ...base, icon: KIND_ICON[a.kind] || 'hash', tone: 'muted', title: `${cap(KIND_ICON[a.kind] ? a.kind : 'file')} with no valid ${p.field}`, line: `“${a.title || a.id}” needs one before agents can weigh it.`, ...(a.kind === 'law' && p.field !== 'kind' && p.field !== 'status' ? { edit: true } : { copy: a.path }) });
       }

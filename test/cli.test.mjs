@@ -72,7 +72,6 @@ test('eval reports recall', () => {
 
 test('every command explains itself when used wrongly', () => {
   const cases = readdirSync(join(ada, 'atoms', 'cases')).length;
-  assert.match(fails(home, 'new', 'law'), /inside a book/);
   assert.match(fails(ada, 'new', 'law'), /usage: grimlaw new/);
   assert.match(fails(home, 'brief'), /usage: grimlaw brief/);
   assert.match(grimlaw(home, 'help'), /grimlaw brief "<task>"/);

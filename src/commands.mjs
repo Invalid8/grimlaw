@@ -1,12 +1,12 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseAtom, parseHeader, KINDS, LINK_TYPES, FORCES, BASES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, rel, readRegistry, registryPath, findBookRoot, openBook } from './book.mjs';
+import { parseAtom, parseHeader, KINDS, LINK_TYPES, FORCES, BASES, KIND_DIR, resolveBooks, loadAtoms, serialise, slugify, slugOf, rel, readRegistry, registryPath, openBook } from './book.mjs';
 import { composeBrief, badge, firstSentence } from './brief.mjs';
 import { importRules, readText, rulesIn } from './import.mjs';
 import { addBook, expand, fromGit, homeRoot, peekUpdate, readBook, removeBook, shelf, skipRule, takeUpdate } from './shelf.mjs';
 import { openPack, planPack, writePack } from './pack.mjs';
-import { problemsIn, scopeFits } from './problems.mjs';
+import { problemsIn, scopeFits, unwritten } from './problems.mjs';
 import { renderView } from './view.mjs';
 import { sync as syncBook, isRepo, remoteOf } from './sync.mjs';
 import { hostname } from 'node:os';
@@ -28,8 +28,8 @@ function open(opts) {
   return { books, home: books[0], ...db, C: concepts(books) };
 }
 function homeOnly(opts) {
-  const root = opts.book ? resolve(opts.book) : findBookRoot();
-  if (!root) throw new Error('Run this inside a book (a folder with grimlaw.json), or pass --book <path>.');
+  const root = homeRoot(opts);
+  if (!root) throw new Error('No book of your own yet. Make one with grimlaw init <folder> --owner <name>, or pass --book <path>.');
   const book = openBook(root);
   const db = loadAtoms([book]);
   tagAtoms(db.atoms, concepts([book]));
@@ -47,6 +47,7 @@ function validLaw(a, home) {
   if (!FORCES.includes(a.force)) errs.push(`force (${FORCES.join('|')})`);
   if (!scopeOk(a.scope, home)) errs.push(`scope (universal, project:<Name>, or ${Object.keys(media(home)).join('|')})`);
   if (!BASES.includes(a.basis)) errs.push(`basis (${BASES.join('|')})`);
+  if (unwritten(a)) errs.push('body (it still has the placeholder text, not a rule)');
   return errs;
 }
 
@@ -212,7 +213,7 @@ export const commands = {
     const [kind, ...rest] = args;
     const title = rest.join(' ');
     if (!KINDS.includes(kind) || !title) throw new Error('usage: grimlaw new <law|case|lens|knowledge|reference> [--domain d] <title>');
-    const domain = opts.domain || 'general', slug = slugify(title), d = today();
+    const domain = opts.domain || 'general', slug = slugOf(title), d = today();
     const id = { law: `${domain}.${slug}`, case: `case.${d}-${slug}`, lens: `lens.${slug}`, knowledge: `know.${domain}.${slug}`, reference: `ref.${slug}` }[kind];
     const dir = join(home.root, 'atoms', KIND_DIR[kind], kind === 'law' || kind === 'knowledge' ? domain : '');
     const path = join(dir, `${kind === 'case' ? `${d}-${slug}` : slug}.md`);
@@ -235,13 +236,13 @@ export const commands = {
       return console.log(`Added their words to ${opts.add}. Fill in its ## Lesson from them, then link it to a law if one says the same.`);
     }
     if (!opts.said || !title) throw new Error('usage: grimlaw capture --said "their exact words" --shown "what they were looking at" [--verdict praise|reject] [--project P] [--law id] <short title>');
-    if (opts.law) need(byId, opts.law);
-    const d = today(), dir = join(home.root, 'atoms/cases'), name = slugify(title);
+    const law = opts.law && need(byId, opts.law).id;
+    const d = today(), dir = join(home.root, 'atoms/cases'), name = slugOf(title);
     let slug = name;
     for (let n = 2; existsSync(join(dir, `${d}-${slug}.md`)); n++) slug = `${name}-${n}`;
     mkdirSync(dir, { recursive: true });
     const path = join(dir, `${d}-${slug}.md`);
-    writeFileSync(path, serialise({ id: `case.${d}-${slug}`, kind: 'case', title, status: 'approved', since: d, by: opts.machine || home.config.machine || hostname(), keywords: opts.verdict ? [opts.verdict] : [], projects: opts.project ? [opts.project] : [], links: { example_of: opts.law ? [opts.law] : [] },
+    writeFileSync(path, serialise({ id: `case.${d}-${slug}`, kind: 'case', title, status: 'approved', since: d, by: opts.machine || home.config.machine || hostname(), keywords: opts.verdict ? [opts.verdict] : [], projects: opts.project ? [opts.project] : [], links: { example_of: law ? [law] : [] },
       body: `## Shown\n\n${opts.shown || ''}\n\n## Verdict\n\n> ${opts.said}\n\n## Change\n\n## Lesson\n` }));
     console.log(path);
     if (!saysWhy(opts.said)) console.log(`\nTheir words don't say what ${opts.verdict === 'reject' ? 'was wrong' : 'worked'}. Ask them one short question now ("${opts.verdict === 'reject' ? 'What bothers you most about it?' : 'What did you like most about it?'}"), then save the answer: grimlaw capture --add case.${d}-${slug} --said "their answer"`);
@@ -359,8 +360,9 @@ export const commands = {
     if (!args.length) throw new Error('usage: grimlaw approve <number from grimlaw review, or id> …');
     for (const id of recall(home, args)) {
       const a = need(byId, id);
+      if (a.kind !== 'law' && unwritten(a)) { console.error(`${id}: it still has the placeholder text. Write it first, e.g. grimlaw set ${id} body "…"`); process.exitCode = 1; continue; }
       const bad = a.kind === 'law' ? validLaw(a, home) : [];
-      if (bad.length) { console.error(`${id}: set ${bad.join(', ')} first, e.g. grimlaw set ${id} force always`); process.exitCode = 1; continue; }
+      if (bad.length) { console.error(`${id}: set ${bad.join(', ')} first, e.g. grimlaw set ${id} ${unwritten(a) ? 'body "the rule in your words"' : 'force always'}`); process.exitCode = 1; continue; }
       if (a.kind === 'knowledge' && !(a.sources || []).length) { console.error(`${id}: add sources first`); process.exitCode = 1; continue; }
       a.status = 'approved'; save(a);
       console.log(`approved ${id}`);
@@ -401,12 +403,12 @@ export const commands = {
     const [from, type, ...to] = args;
     if (!from || !LINK_TYPES.includes(type) || !to.length) throw new Error(`usage: grimlaw link <id> <${LINK_TYPES.join('|')}> <id> [<id>…]`);
     const a = need(byId, from);
-    for (const t of to) {
-      if (t === from) throw new Error('an atom cannot link to itself');
-      const b = t.includes(':') ? null : need(byId, t);
+    for (const ref of to) {
+      const b = byId.get(ref) || (ref.includes(':') ? null : need(byId, ref)), t = b?.id || ref;
+      if (t === a.id) throw new Error('an atom cannot link to itself');
       if (!a.links[type].includes(t)) a.links[type].push(t);
-      if (b && MIRROR[type] && !b.links[MIRROR[type]].includes(from)) { b.links[MIRROR[type]].push(from); save(b); }
-      console.log(`${from} ${type} ${t}${b && MIRROR[type] ? `  (and ${t} ${MIRROR[type]} ${from})` : ''}`);
+      if (b && MIRROR[type] && !b.links[MIRROR[type]].includes(a.id)) { b.links[MIRROR[type]].push(a.id); save(b); }
+      console.log(`${a.id} ${type} ${t}${b && MIRROR[type] ? `  (and ${t} ${MIRROR[type]} ${a.id})` : ''}`);
     }
     save(a);
   },
@@ -416,11 +418,11 @@ export const commands = {
     const [from, type, ...to] = args;
     if (!from || !LINK_TYPES.includes(type) || !to.length) throw new Error(`usage: grimlaw unlink <id> <${LINK_TYPES.join('|')}> <id> [<id>…]`);
     const a = need(byId, from);
-    for (const t of to) {
-      a.links[type] = a.links[type].filter((x) => x !== t);
-      const b = byId.get(t);
-      if (b && MIRROR[type]) { b.links[MIRROR[type]] = b.links[MIRROR[type]].filter((x) => x !== from); save(b); }
-      console.log(`removed ${from} ${type} ${t}`);
+    for (const ref of to) {
+      const b = byId.get(ref), t = b?.id || ref;
+      a.links[type] = a.links[type].filter((x) => x !== t && x !== ref);
+      if (b && MIRROR[type]) { b.links[MIRROR[type]] = b.links[MIRROR[type]].filter((x) => x !== a.id); save(b); }
+      console.log(`removed ${a.id} ${type} ${t}`);
     }
     save(a);
   },
@@ -487,7 +489,7 @@ export const commands = {
         for (const c of group) console.log(`- ${c.id}${quotes(c)[0] ? `: "${quotes(c)[0]}"` : ''}`);
         if (opts.write !== undefined) {
           const title = `Draft from ${group.length} cases: ${group[0].title}`.slice(0, 90);
-          const slug = slugify(group[0].title);
+          const slug = slugOf(group[0].title);
           const dir = join(home.root, 'atoms', 'laws', opts.domain || 'general');
           mkdirSync(dir, { recursive: true });
           const path = join(dir, `${slug}.md`);
@@ -525,10 +527,10 @@ export const commands = {
     const status = opts.approve !== undefined ? 'approved' : 'draft';
     let nl = 0, nc = 0;
     for (const l of laws) {
-      const id = unique(`${l.domain}.${slugify(l.title)}`);
+      const id = unique(`${l.domain}.${slugOf(l.title)}`);
       const law = { id, kind: 'law', title: l.title, domain: l.domain, status, since: l.since, keywords: ['imported'], projects: [], force: l.force, scope: 'universal', basis: 'taste', links: { derived_from: [] }, body: l.body };
       for (const c of l.cases) {
-        const cid = unique(`case.${c.date}-${slugify(c.context)}`);
+        const cid = unique(`case.${c.date}-${slugOf(c.context)}`);
         mkdirSync(join(home.root, 'atoms/cases'), { recursive: true });
         writeFileSync(join(home.root, 'atoms/cases', `${cid.slice(5)}.md`), serialise({ id: cid, kind: 'case', title: `${c.context}: ${l.title}`, status: 'approved', since: c.date, keywords: [], projects: [], links: { example_of: [id] },
           body: `## Shown\n\n${c.shown}.\n\n## Verdict\n\n${c.quotes.map((q) => `> ${q}`).join('\n>\n')}\n\n## Lesson\n\nSee ${id}.` }));
@@ -562,7 +564,7 @@ export const commands = {
       body: `${meta.description ? `${meta.description}\n\n` : ''}Absorbed from \`${target}\` on ${today()}: ${found.length} rules became draft laws in the ${domain} domain. Approve the ones you agree with (\`grimlaw approve\`), change them to fit you, and retire the rest.` }));
     let n = 0;
     for (const r of report) {
-      const id = unique(`${domain}.${slugify(r.l.title)}`);
+      const id = unique(`${domain}.${slugOf(r.l.title)}`);
       const links = { derived_from: [refId], related: r.best && !r.clash ? [r.best.o.id] : [], contradicts: r.clash ? [r.best.o.id] : [] };
       const dir = join(home.root, 'atoms', 'laws', domain);
       mkdirSync(dir, { recursive: true });
@@ -592,8 +594,10 @@ export const commands = {
   init(args, opts) {
     const dir = expand(args[0] || '.');
     if (existsSync(join(dir, 'grimlaw.json'))) throw new Error(`${dir} is already a book`);
+    const files = readdirSync(join(TEMPLATES, 'book')).map((name) => ({ name, to: name.replace(/^git/, '.git') })), taken = files.filter(({ to }) => existsSync(join(dir, to))).map(({ to }) => to);
+    if (taken.length) throw new Error(`${dir} already has ${taken.join(', ')}, and a book would replace ${taken.length > 1 ? 'them' : 'it'}. Give the book a folder of its own, e.g. grimlaw init ~/grimoire`);
     mkdirSync(dir, { recursive: true });
-    for (const name of readdirSync(join(TEMPLATES, 'book'))) cpSync(join(TEMPLATES, 'book', name), join(dir, name.replace(/^git/, '.git')), { recursive: true });
+    for (const { name, to } of files) cpSync(join(TEMPLATES, 'book', name), join(dir, to), { recursive: true });
     const cfgPath = join(dir, 'grimlaw.json');
     const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
     cfg.name = opts.name || basename(dir);
@@ -718,4 +722,5 @@ Books
   grimlaw init [dir] [--owner Name] [--as personal|team|pack]
   grimlaw books [add <path|github:user/repo|git url> --as personal|team|pack | remove <book> | on <book> | off <book> | news | update]
 
-Options: --book <path> reads only that book.`;
+Options: --book <path> reads only that book. --version prints the version.
+Outside a book folder, commands use your personal book.`;

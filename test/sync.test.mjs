@@ -119,6 +119,7 @@ test('serve refuses to listen beyond this machine without a token', () => {
 test('the owner key decides from the page; agents cannot', async () => {
   const port = 7400 + Math.floor(Math.random() * 400);
   grimlaw(vps, 'new', 'law', '--domain', 'motion', 'Slide sheets from their edge');
+  grimlaw(vps, 'set', 'motion.slide-sheets-from-their-edge', 'body', 'A sheet enters from the edge it lives on.');
   const p = spawn('node', [BIN, 'serve', '--book', vps, '--port', String(port), '--token', 'agent', '--owner-token', 'owner'], { env });
   await new Promise((r) => p.stderr.once('data', r));
   const act = (headers, steps) => fetch(`http://127.0.0.1:${port}/api/act`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ steps }) });

@@ -1,5 +1,8 @@
 const KINDS = ['law', 'case', 'lens', 'knowledge', 'reference'], FORCES = ['never', 'always', 'default', 'maybe', 'spec'], BASES = ['taste', 'consensus', 'both'];
 const FONTS = (config) => new RegExp(`\\b(${(config.leakCheck?.fonts || []).map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '(?!)'})\\b`, 'gi');
+// Text a new atom starts with, before anyone has written it.
+export const unwritten = (a) => /^(The rule in one or two sentences\. Then what was rejected|Write the rule these cases share in one or two sentences|The question to ask\.|What it is, where to see it, what to take from it)/.test(a.body);
+const CLASHED = /^(<{7} |>{7} )/m;
 export const scopeFits = (scope, media) => scope === 'universal' || Object.hasOwn(media, scope) || /^project:\S/.test(scope || '');
 
 // Everything in a book that can send an agent the wrong way. grimlaw check prints each `say`; the app turns them into fixes.
@@ -10,6 +13,8 @@ export function problemsIn(atoms, config) {
     if (seen.has(a.id)) add('twin', a, `duplicate id ${a.id}: ${a.path} and ${seen.get(a.id)}`, { other: seen.get(a.id) });
     seen.set(a.id, a.path);
     if (!KINDS.includes(a.kind)) add('label', a, `${a.id}: unknown kind ${a.kind}`, { field: 'kind' });
+    if (CLASHED.test(a.body)) add('text', a, `${a.id}: a sync clash was never resolved (it has <<<<<<< lines). Keep the words you want and delete the marker lines.`, { clash: true });
+    if (a.status === 'approved' && unwritten(a)) add('text', a, `${a.id}: approved, but it still has the placeholder text. Write it, or retire it.`);
     for (const f of ['title', 'status']) if (!a[f]) add('label', a, `${a.id}: missing ${f}`, { field: f });
     for (const [t, list] of Object.entries(a.links)) for (const id of list) if (!ids.has(id) && !id.includes(':')) add('link', a, `${a.id}: ${t} points at missing ${id}`, { link: t, to: id });
     if (a.kind === 'knowledge' && !(a.sources || []).length) add('source', a, `${a.id}: knowledge with no sources`);

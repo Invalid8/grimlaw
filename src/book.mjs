@@ -168,11 +168,13 @@ export function loadAtoms(books) {
   const multi = books.length > 1;
   for (const a of atoms) a.ref = multi ? `${a.book.name}:${a.id}` : a.id;
   const byId = new Map();
-  for (const a of atoms) { byId.set(a.ref, a); if (!byId.has(a.id)) byId.set(a.id, a); }
+  for (const a of atoms) { byId.set(`${a.book.name}:${a.id}`, a); if (!byId.has(a.id)) byId.set(a.id, a); }
   return { atoms, byId };
 }
 
 export function slugify(s) {
-  return s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9\s-]/g, '').trim().split(/\s+/).slice(0, 8).join('-');
+  return s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '').normalize('NFC').trim().split(/\s+/).slice(0, 8).join('-').slice(0, 60);
 }
+export const slugOf = (title) => slugify(title) || 'untitled';
+export const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 export const rel = (book, p) => relative(book.root, p);

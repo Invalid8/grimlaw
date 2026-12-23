@@ -37,7 +37,10 @@ export async function promptHook(event = 'UserPromptSubmit') {
 }
 
 const withoutOurs = (groups = []) => groups.map((g) => ({ ...g, hooks: (g.hooks || []).filter((h) => !ours(h)) })).filter((g) => g.hooks.length);
-const readSettings = (p) => (existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : {});
+export function readSettings(p) {
+  if (!existsSync(p)) return {};
+  try { return JSON.parse(readFileSync(p, 'utf8') || '{}'); } catch { throw new Error(`${p} has a comment or a mistake in its JSON, so grimlaw left it alone. Fix it, then run this again`); }
+}
 const installedIn = (p, event) => (readSettings(p).hooks?.[event] || []).some((g) => (g.hooks || []).some(ours));
 
 export function setHook(p, event, on) {

@@ -39,6 +39,7 @@ test('link mirrors pairs; unlink removes both sides; supersede retires from brie
   grimlaw('unlink', 'motion.celebrations-bounce', 'contradicts', 'motion.calm-not-springy');
   assert.match(read('atoms/laws/motion/calm-not-springy.md'), /contradicts: \[\]/);
   grimlaw('set', 'motion.celebrations-bounce', 'force', 'maybe');
+  grimlaw('set', 'motion.celebrations-bounce', 'body', 'A celebration may bounce.');
   grimlaw('approve', 'motion.celebrations-bounce');
   grimlaw('supersede', 'motion.celebrations-bounce', 'motion.calm-not-springy');
   assert.match(read('atoms/laws/motion/celebrations-bounce.md'), /superseded_by: \[motion\.calm-not-springy\]/);
@@ -117,6 +118,7 @@ test('absorb takes a skill in as drafts, links overlaps and flags clashes', () =
 test('approve and retire take numbers from the last review', () => {
   grimlaw('new', 'law', '--domain', 'words', '--force', 'always', 'Plain words first');
   grimlaw('new', 'law', '--domain', 'words', '--force', 'never', 'No eyebrow labels');
+  grimlaw('set', 'words.plain-words-first', 'body', 'Say it the way people talk.');
   const list = grimlaw('review', '--list');
   const n = (title) => list.match(new RegExp(`(\\d+)\\. \\[[^\\]]+\\] ${title}`))[1];
   grimlaw('approve', n('Plain words first'));

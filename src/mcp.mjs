@@ -1,8 +1,8 @@
 import { createInterface } from 'node:readline';
 import { writeFileSync } from 'node:fs';
 import { commands } from './commands.mjs';
-import { resolve } from 'node:path';
-import { parseAtom, serialise, findBookRoot, openBook } from './book.mjs';
+import { parseAtom, serialise, openBook, VERSION } from './book.mjs';
+import { homeRoot } from './shelf.mjs';
 import { withSync } from './sync.mjs';
 
 // MCP over stdio: newline-delimited JSON-RPC. Agents can read, capture and draft; approving,
@@ -20,7 +20,7 @@ const TOOLS = [
 
 const TOOL_CMD = { grimlaw_brief: 'brief', grimlaw_find: 'find', grimlaw_show: 'show', grimlaw_capture: 'capture', grimlaw_draft_law: 'new', grimlaw_link: 'link', grimlaw_review: 'review', grimlaw_distill: 'distill' };
 function homeBook(opts) {
-  const root = opts.book ? resolve(opts.book) : findBookRoot();
+  const root = homeRoot(opts);
   return root ? openBook(root) : null;
 }
 
@@ -70,7 +70,7 @@ export async function handle(msg, opts) {
   const { id, method, params = {} } = msg || {};
   if (id === undefined) return null;
   const ok = (result) => ({ jsonrpc: '2.0', id, result });
-  if (method === 'initialize') return ok({ protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'grimlaw', version: '0.1.0' }, instructions: INSTRUCTIONS });
+  if (method === 'initialize') return ok({ protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'grimlaw', version: VERSION }, instructions: INSTRUCTIONS });
   if (method === 'ping') return ok({});
   if (method === 'tools/list') return ok({ tools: TOOLS });
   if (method === 'tools/call') {

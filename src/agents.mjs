@@ -3,13 +3,12 @@ import { join, dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { findBookRoot, openBook, resolveBooks, same } from './book.mjs';
-import { setHook } from './hooks.mjs';
+import { readSettings, setHook } from './hooks.mjs';
 import { addBook, shelf } from './shelf.mjs';
 
 const BIN = fileURLToPath(new URL('../bin/grimlaw.mjs', import.meta.url));
 const at = (variable, ...path) => process.env[variable] || join(homedir(), ...path);
 const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
-const readJson = (p) => JSON.parse(read(p) || '{}');
 const write = (p, text) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, text); };
 
 function known() {
@@ -51,7 +50,7 @@ If \`grimlaw\` is not found, use \`"${process.execPath}" "${BIN}"\`.
 
 function teach(agent, book) {
   if (agent.mcp) {
-    const s = readJson(agent.mcp);
+    const s = readSettings(agent.mcp);
     s.mcpServers = { ...s.mcpServers, grimlaw: { command: process.execPath, args: [BIN, 'mcp', '--book', book.root] } };
     write(agent.mcp, `${JSON.stringify(s, null, 2)}\n`);
     return 'can use your book through MCP';
@@ -64,12 +63,22 @@ function teach(agent, book) {
 }
 
 function forget(agent) {
+  if (agent.rules && BLOCK.test(read(agent.rules))) write(agent.rules, tidy(read(agent.rules).replace(BLOCK, '\n\n')));
   if (agent.hook) setHook(...agent.hook, false);
   if (agent.mcp && read(agent.mcp)) {
-    const s = readJson(agent.mcp);
+    const s = readSettings(agent.mcp);
     if (s.mcpServers?.grimlaw) { delete s.mcpServers.grimlaw; write(agent.mcp, `${JSON.stringify(s, null, 2)}\n`); }
   }
-  if (agent.rules && BLOCK.test(read(agent.rules))) write(agent.rules, tidy(read(agent.rules).replace(BLOCK, '\n\n')));
+}
+
+// One agent that cannot be changed never stops the others.
+function each(agents, change) {
+  for (const agent of agents) {
+    try { change(agent); } catch (e) {
+      process.exitCode = 1;
+      console.log(`${agent.name.padEnd(12)} not finished: ${/EROFS|EACCES|EPERM/.test(e.code) ? `could not write ${e.path}. If a sandbox blocks it, ask to run this outside the sandbox` : e.message}.`);
+    }
+  }
 }
 
 const findBook = (opts) => {
@@ -99,17 +108,17 @@ export function connect(opts = {}) {
   const book = bookFor(opts), agents = known();
   if (!shelf().some((b) => same(b.root, book.root))) addBook(book.root, book.role);
   if (!agents.length) return console.log(`No agents found on this machine. Any agent that can run a command can still use the book: tell it to run \`grimlaw guide --book "${book.root}"\`.`);
-  for (const agent of agents) {
+  each(agents, (agent) => {
     const taught = teach(agent, book);
     if (agent.hook) setHook(...agent.hook, true);
     console.log(`${agent.name.padEnd(12)} ${taught}${agent.hook ? `, and is reminded to save your reactions${agent.after ? ` (${agent.after})` : ''}` : ''}`);
-  }
+  });
   console.log('\nStart a new session in each and talk normally. Undo with grimlaw disconnect.');
 }
 
 export function disconnect() {
-  for (const agent of known()) forget(agent);
-  console.log('Removed from every agent on this machine. Your book is untouched.');
+  each(known(), forget);
+  console.log(process.exitCode ? 'Removed from the other agents. Your book is untouched.' : 'Removed from every agent on this machine. Your book is untouched.');
 }
 
 const FIRST = `# Setting up grimlaw for someone

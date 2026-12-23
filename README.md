@@ -33,7 +33,7 @@ That is the only thing to copy. Your agent makes the book, offers to bring in a 
 - *"Open my book."* It opens in the browser: read it, see how your rules connect, approve drafts.
 - *"I changed my mind about that one."*
 
-Prefer to do it yourself? `grimlaw init ~/grimoire --owner Ada` asks the same questions.
+Prefer to do it yourself? Run `grimlaw init ~/grimoire --owner Ada`, then `grimlaw connect`.
 
 ## What's in a book
 

@@ -96,6 +96,7 @@ test('the Brief page gives word for word what grimlaw brief gives an agent', asy
   cpSync(book, copy, { recursive: true });
   grimlaw(copy, 'capture', '--said', 'this bounce is too much', '--shown', 'a sheet that bounces in', 'Sheet bounce');
   grimlaw(copy, 'new', 'law', '--domain', 'motion', 'Sheets never bounce');
+  grimlaw(copy, 'set', 'motion.sheets-never-bounce', 'body', 'A sheet slides in and stops.');
   grimlaw(copy, 'index');
   const page = readFileSync(join(copy, 'views', 'book.html'), 'utf8');
   const app = openApp(page.match(/<script id="grimlaw-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);

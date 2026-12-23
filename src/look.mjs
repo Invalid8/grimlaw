@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -49,7 +49,7 @@ export async function look(targets, { out, storage } = {}) {
   const list = [].concat(targets), data = storage && JSON.parse(readFileSync(resolve(storage), 'utf8')), shots = [];
   let profile, browser;
   try {
-    const folder = out || mkdtempSync(join(tmpdir(), 'grimlaw-look-shots-'));
+    const folder = out || shotsFolder();
     mkdirSync(folder, { recursive: true });
     profile = mkdtempSync(join(tmpdir(), 'grimlaw-look-'));
     browser = control(bin, profile);
@@ -68,6 +68,14 @@ export async function look(targets, { out, storage } = {}) {
   }
 }
 
+// Beside the work, where an agent is already allowed to read, and hidden from its git. Yesterday's shots go.
+function shotsFolder() {
+  const home = resolve('.grimlaw'), looks = join(home, 'look');
+  mkdirSync(looks, { recursive: true });
+  writeFileSync(join(home, '.gitignore'), '*\n');
+  for (const name of readdirSync(looks)) if (Date.now() - statSync(join(looks, name)).mtimeMs > 86_400_000) discard(join(looks, name));
+  return mkdtempSync(join(looks, 'shots-'));
+}
 function discard(folder) {
   try { rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* a browser still closing may hold its own temp files; the screenshots are safe */ }
 }

@@ -82,7 +82,7 @@ const fileOf = (a) => join('atoms', KIND_DIR[a.kind], ...(a.kind === 'law' ? [a.
 export function openPack(dir) {
   if (!existsSync(dir) || !readdirSync(dir).filter((n) => n !== '.git').length) return null;
   const book = existsSync(join(dir, 'grimlaw.json')) && openBook(dir, 'pack');
-  if (!book?.config.pack) throw new Error(`${dir} has files that are not a pack grimlaw made. Pick an empty folder.`);
+  if (!book || !book.config.pack) throw new Error(`${dir} has files that are not a pack grimlaw made. Pick an empty folder.`);
   return { ...book, atoms: loadAtoms([book]).atoms };
 }
 

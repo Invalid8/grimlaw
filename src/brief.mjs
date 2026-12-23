@@ -1,4 +1,5 @@
 import { ROLES } from './book-roles.mjs';
+import { unwritten } from './problems.mjs';
 import { queryTerms, buildIndex, score, mentions, tokens, realMatch } from './search.mjs';
 
 export const BUDGET = 9000;
@@ -49,7 +50,9 @@ export function composeBrief({ books, atoms, byId, C }, task, budget = BUDGET) {
   const fresh = !!product && mentions(task, ['new direction', 'from scratch', 'start over']);
   const old = (a) => fresh && (a.scope === `project:${product}` || a.domain === product.toLowerCase() || (a.kind === 'case' && a.projects.includes(product)));
   const fits = (a) => !old(a) && (a.kind !== 'law' || inPlace(a));
-  const live = atoms.filter((a) => a.status !== 'retired' && !a.links.superseded_by.length && fits(a));
+  // A draft waits behind the approved rule it clashes with, and an atom nobody has written yet says nothing.
+  const outranked = (a) => a.status === 'draft' && a.links.contradicts.some((id) => (byId.get(`${a.book.name}:${id}`) || byId.get(id))?.status === 'approved');
+  const live = atoms.filter((a) => a.status !== 'retired' && !a.links.superseded_by.length && !unwritten(a) && !outranked(a) && fits(a));
   const amendedBy = new Map();
   for (const a of atoms) for (const id of a.links.amends) (amendedBy.get(id) || amendedBy.set(id, []).get(id)).push(a.ref);
   const once = (list) => list.filter((a, i) => list.findIndex((b) => b.title.toLowerCase() === a.title.toLowerCase()) === i);

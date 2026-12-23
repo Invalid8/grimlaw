@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const TRACKED = ['atoms', 'nerves.json', 'evals', 'grimlaw.json', 'AGENTS.md', 'README.md', '.gitignore', '.gitattributes'];
 const READS = new Set(['brief', 'find', 'show', 'review', 'view', 'stats', 'check', 'eval']);
@@ -9,6 +9,7 @@ const PULL_EVERY_MS = 60_000;
 
 const git = (root, args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const tryGit = (root, args) => { try { return git(root, args); } catch { return null; } };
+const tracked = (root) => TRACKED.filter((p) => existsSync(join(root, p)));
 const note = (msg) => process.stderr.write(`grimlaw: ${msg}\n`);
 
 export const isRepo = (root) => tryGit(root, ['rev-parse', '--is-inside-work-tree']) === 'true';
@@ -46,15 +47,29 @@ function withSyncLock(root, run) {
   }
 }
 
+const FINISH = 'Open them, keep what you want, delete the <<<<<<< ======= >>>>>>> lines';
+
+// A clash someone is in the middle of resolving is theirs: syncing now would save the markers or undo their work.
+function refuseHalfDone(root) {
+  const busy = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD'].find((p) => existsSync(resolve(root, git(root, ['rev-parse', '--git-path', p]))));
+  const files = tryGit(root, ['diff', '--name-only', '--diff-filter=U']);
+  if (busy) throw new Error(`a clash is still being resolved in ${root}${files ? `: ${files.split('\n').join(', ')}. ${FINISH}, then git add them and` : '. Run'} ${busy === 'MERGE_HEAD' ? 'git commit' : 'git rebase --continue'}, then grimlaw sync.`);
+  const marked = tryGit(root, ['grep', '--untracked', '-lE', '^(<{7}|>{7}) ', '--', ...tracked(root)]);
+  if (marked) throw new Error(`these files still have both sides of a clash in them: ${marked.split('\n').join(', ')}. ${FINISH}, then run grimlaw sync.`);
+}
+
 function pull(root) {
-  const before = tryGit(root, ['rev-parse', 'HEAD']);
+  refuseHalfDone(root);
+  const before = tryGit(root, ['rev-parse', '--verify', '-q', 'HEAD']);
+  if (!before) return false;
   try {
     const branch = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
-    git(root, ['pull', '--rebase', '--autostash', '-q', 'origin', branch]);
+    git(root, ['fetch', '-q', 'origin', branch]);
+    if (tryGit(root, ['merge-base', '--is-ancestor', 'FETCH_HEAD', 'HEAD']) === null) git(root, ['rebase', '--autostash', '-q', 'FETCH_HEAD']);
   } catch (e) {
     const conflicts = tryGit(root, ['diff', '--name-only', '--diff-filter=U']);
     tryGit(root, ['rebase', '--abort']);
-    throw new Error(conflicts ? `these files changed on both machines: ${conflicts.split('\n').join(', ')}. Your work is saved locally; resolve them with git, then run grimlaw sync.` : `pull failed: ${e.stderr?.toString().trim() || e.message}`);
+    throw new Error(conflicts ? `these files changed on both machines: ${conflicts.split('\n').join(', ')}. Your work is saved locally. To bring both together, run git pull --rebase in ${root}. ${FINISH}, then git add them, git rebase --continue and grimlaw sync.` : `pull failed: ${e.stderr?.toString().trim() || e.message}`);
   }
   writeFileSync(join(root, '.grimlaw', 'last-pull'), String(Date.now()));
   return before !== tryGit(root, ['rev-parse', 'HEAD']);
@@ -75,8 +90,8 @@ export function sync(root, message = 'grimlaw sync') {
 }
 
 function syncBook(root, message) {
-  const paths = TRACKED.filter((p) => existsSync(join(root, p)));
-  git(root, ['add', '-A', '--', ...paths]);
+  refuseHalfDone(root);
+  git(root, ['add', '-A', '--', ...tracked(root)]);
   const committed = tryGit(root, ['diff', '--cached', '--quiet']) === null;
   if (committed) git(root, ['commit', '-q', '-m', message]);
   if (!remoteOf(root)) return { committed, pulled: false, pushed: false, remote: null };
@@ -85,7 +100,7 @@ function syncBook(root, message) {
   return { committed, pulled, pushed: true, remote: remoteOf(root) };
 }
 
-const changed = (root) => tryGit(root, ['status', '--porcelain', '--', ...TRACKED.filter((p) => existsSync(join(root, p)))]) || tryGit(root, ['log', '--oneline', '-1', '@{u}..HEAD']);
+const changed = (root) => tryGit(root, ['status', '--porcelain', '--', ...tracked(root)]) || tryGit(root, ['log', '--oneline', '-1', '@{u}..HEAD']);
 const syncs = (book) => !!book?.config?.sync?.auto && isRepo(book.root) && !!remoteOf(book.root);
 
 // Some agents may write the book's files but not its git folder, so what they save waits here for the next grimlaw that can push it.
