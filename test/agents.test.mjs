@@ -1,7 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -58,9 +58,59 @@ test('connect teaches every agent in its own place and disconnect leaves no trac
 
   grimlaw('disconnect');
   assert.equal(file('.codex', 'AGENTS.md'), rules);
-  assert.equal(file('.gemini', 'GEMINI.md'), '');
+  assert.ok(!existsSync(join(home, '.gemini', 'GEMINI.md')));
   assert.deepEqual(json('.gemini', 'settings.json'), { theme: 'dark' });
   assert.deepEqual(json('.cursor', 'mcp.json'), { mcpServers: { other: { command: 'x' } } });
+});
+
+const filesIn = (dir) => Object.fromEntries(readdirSync(dir, { recursive: true })
+  .filter((f) => statSync(join(dir, f)).isFile()).sort().map((f) => [f, readFileSync(join(dir, f), 'utf8')]));
+
+const machine = (...dirs) => {
+  const at = mkdtempSync(join(tmpdir(), 'grimlaw-machine-')), config = join(at, '.config');
+  const here = { ...env, HOME: at, USERPROFILE: at, XDG_CONFIG_HOME: config, XDG_DATA_HOME: join(at, 'data') };
+  for (const d of dirs) mkdirSync(join(at, d), { recursive: true });
+  const run = (args, input) => execFileSync('node', [BIN, ...args], { cwd: at, env: here, encoding: 'utf8', input });
+  run(['init', join(at, 'grimoire'), '--owner', 'Ada']);
+  return { at, config, run, read: (...p) => JSON.parse(readFileSync(join(at, ...p), 'utf8')) };
+};
+
+test('connect teaches Antigravity, lets its sandbox read the books and nothing else, and disconnect undoes it', () => {
+  const { at, config, run, read } = machine('.gemini/antigravity-cli', '.gemini/config');
+  const settings = ['.gemini', 'antigravity-cli', 'settings.json'], hooks = ['.gemini', 'config', 'hooks.json'];
+  const mine = { model: 'x', permissions: { allow: ['command(git)', 'read_file(/var/log/app)'], deny: ['command(sudo)'] } };
+  const lint = { lint: { PostToolUse: [{ matcher: 'run_command', hooks: [{ command: './lint.sh' }] }] } };
+  writeFileSync(join(at, ...settings), `${JSON.stringify(mine, null, 2)}\n`);
+  writeFileSync(join(at, ...hooks), `${JSON.stringify(lint, null, 2)}\n`);
+  const before = filesIn(join(at, '.gemini'));
+
+  run(['connect']);
+  const out = run(['connect']);
+  assert.match(out, /Antigravity\s+knows your book, can read it from its sandbox, and is reminded to save your reactions/);
+  assert.doesNotMatch(out, /Gemini CLI/);
+  assert.equal(readFileSync(join(at, '.gemini', 'GEMINI.md'), 'utf8').match(/grimlaw:start/g).length, 1);
+  assert.deepEqual(read(...settings), { ...mine, permissions: { ...mine.permissions, allow: [...mine.permissions.allow, `read_file(${join(config, 'grimlaw')})`, `read_file(${join(at, 'grimoire')})`] } });
+  assert.deepEqual(read(...hooks).lint, lint.lint);
+  assert.match(read(...hooks).grimlaw.PreInvocation[0].command, /hook prompt PreInvocation$/);
+
+  run(['init', join(at, 'team'), '--owner', 'Team']);
+  run(['books', 'add', join(at, 'team'), '--as', 'team']);
+  run(['hook', 'prompt', 'PreInvocation'], '{"lastUserInput":"what time is it","invocationNum":0}');
+  assert.ok(read(...settings).permissions.allow.includes(`read_file(${join(at, 'team')})`));
+
+  run(['disconnect']);
+  assert.deepEqual(filesIn(join(at, '.gemini')), before);
+});
+
+test('disconnect leaves no file behind that connect made', () => {
+  const { at, run } = machine('.claude', '.codex', '.gemini/antigravity-cli', '.copilot', '.cursor', '.config/opencode');
+  writeFileSync(join(at, '.gemini', 'settings.json'), '{\n  "theme": "dark"\n}\n');
+  const agents = ['.claude', '.codex', '.gemini', '.copilot', '.cursor', '.config/opencode'], all = () => agents.map((d) => filesIn(join(at, d)));
+  const before = all();
+  assert.match(run(['connect']), /Gemini CLI[\s\S]*Antigravity/);
+  assert.notDeepEqual(all(), before);
+  run(['disconnect']);
+  assert.deepEqual(all(), before);
 });
 
 test('an agent can open the app, which keeps running and is reused', async () => {

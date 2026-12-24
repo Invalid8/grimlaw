@@ -110,8 +110,8 @@ test('one unreadable settings file never stops the other agents, and is named', 
   assert.match(on.out, /Cursor\s+can use your book/);
   const off = run(home, 'disconnect');
   assert.match(off.out, /Gemini CLI\s+not finished/);
-  assert.doesNotMatch(read(join(home, '.gemini', 'GEMINI.md')), /grimlaw:start/);
-  assert.doesNotMatch(read(join(home, '.codex', 'AGENTS.md')), /grimlaw:start/);
+  assert.ok(!existsSync(join(home, '.gemini', 'GEMINI.md')));
+  assert.ok(!existsSync(join(home, '.codex', 'AGENTS.md')));
   assert.equal(read(settings), mine);
 });
 

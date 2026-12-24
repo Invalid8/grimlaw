@@ -64,13 +64,17 @@ function dispatch(name, a, base) {
   }
 }
 
-const INSTRUCTIONS = 'grimlaw is the owner\'s skill book. Call grimlaw_brief before any task it covers and follow it; check your work against its lenses before showing it; the owner talks in plain words and never needs to know a tool or command, so pick the right one for them; when the owner praises or rejects something, call grimlaw_capture with their exact words.';
+// Some agents, like Cursor, see only this text about the book, so it names what the book covers.
+function instructions(book) {
+  const owner = book?.config.owner || 'The owner', covers = (book?.config.domains || []).join(', ');
+  return `${owner} keeps how they judge work in this grimlaw book. First, before you plan, design, build, write or advise on anything ${covers ? `in these areas: ${covers}` : 'the book covers'}, call grimlaw_brief with the task, even for a quick plan or a small change. Follow its laws, and check your work against its questions before showing it. An answer without it is your taste, not ${owner}'s. They talk in plain words and never need to know a tool or command, so pick the right one for them. When they praise or reject your work, call grimlaw_capture with their exact words.`;
+}
 
 export async function handle(msg, opts) {
   const { id, method, params = {} } = msg || {};
   if (id === undefined) return null;
   const ok = (result) => ({ jsonrpc: '2.0', id, result });
-  if (method === 'initialize') return ok({ protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'grimlaw', version: VERSION }, instructions: INSTRUCTIONS });
+  if (method === 'initialize') return ok({ protocolVersion: params.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'grimlaw', version: VERSION }, instructions: instructions(homeBook(opts)) });
   if (method === 'ping') return ok({});
   if (method === 'tools/list') return ok({ tools: TOOLS });
   if (method === 'tools/call') {

@@ -40,6 +40,10 @@ test('mcp: handshake, tools, draft and capture; approving is not exposed', async
     { id: 7, method: 'nope' },
   ]);
   assert.equal(r.get(1).result.serverInfo.name, 'grimlaw');
+  const { domains } = JSON.parse(readFileSync(join(book, 'grimlaw.json'), 'utf8'));
+  assert.ok(domains.length);
+  assert.ok(r.get(1).result.instructions.startsWith('Ada keeps how they judge work'));
+  assert.ok(r.get(1).result.instructions.includes(`in these areas: ${domains.join(', ')}, call grimlaw_brief`));
   const names = r.get(2).result.tools.map((t) => t.name);
   assert.ok(names.includes('grimlaw_brief') && names.includes('grimlaw_capture'));
   assert.ok(!names.includes('grimlaw_approve') && !names.includes('grimlaw_retire'));

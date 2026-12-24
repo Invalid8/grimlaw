@@ -22,6 +22,14 @@ test('the prompt hook speaks only for reactions, and never fails', () => {
   assert.equal(grimlaw(['hook', 'prompt'], 'not json'), '');
 });
 
+test('in Antigravity the reminder speaks once for each message, in its own format', () => {
+  const ask = (invocationNum, lastUserInput) => grimlaw(['hook', 'prompt', 'PreInvocation'], JSON.stringify({ invocationNum, lastUserInput }));
+  const { injectSteps } = JSON.parse(ask(0, 'the header feels too heavy on the left'));
+  assert.match(injectSteps[0].systemMessage.systemMessage, /Ada may be reacting[\s\S]*grimlaw capture/);
+  assert.equal(ask(1, 'the header feels too heavy on the left'), '');
+  assert.equal(ask(0, 'run the tests and push the branch'), '');
+});
+
 test('hooks install and remove keep the rest of the settings', () => {
   const file = join(home, 'claude', 'settings.json');
   mkdirSync(join(home, 'claude'), { recursive: true });

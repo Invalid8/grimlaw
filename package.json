@@ -1,6 +1,6 @@
 {
   "name": "grimlaw",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A growing skill book of how you judge work, which any AI agent can search, follow and add to.",
   "type": "module",
   "bin": {

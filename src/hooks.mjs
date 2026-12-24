@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,7 @@ export const isReaction = (prompt) => !/^\s*\//.test(prompt) && (VERDICT.test(pr
 
 const settingsPath = () => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json');
 const BIN = fileURLToPath(new URL('../bin/grimlaw.mjs', import.meta.url));
+const ANTIGRAVITY = 'PreInvocation';
 const ours = (h) => / hook prompt( \w+)?$/.test(h?.command || '') && h.command.includes('grimlaw');
 const command = (event) => `"${process.execPath}" "${BIN}" hook prompt${event === 'UserPromptSubmit' ? '' : ` ${event}`}`;
 
@@ -22,7 +23,8 @@ export async function promptHook(event = 'UserPromptSubmit') {
   try {
     let raw = '';
     for await (const chunk of process.stdin) raw += chunk;
-    const { prompt = '' } = JSON.parse(raw || '{}');
+    const input = JSON.parse(raw || '{}'), prompt = input.prompt || input.lastUserInput || '';
+    if (input.invocationNum > 0) return;
     const book = resolveBooks().find((b) => b.role === 'personal');
     if (!book) return;
     if (waiting(book)) spawn(process.execPath, [BIN, 'sync', '--book', book.root], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
@@ -30,7 +32,9 @@ export async function promptHook(event = 'UserPromptSubmit') {
     if (!isReaction(prompt)) return;
     const owner = book.config.owner || 'The owner';
     const additionalContext = `grimlaw: ${owner} may be reacting to work you showed. If they praise or reject something, capture it today in their exact words: grimlaw capture --book "${book.root}" --said "<their words>" --shown "<what they saw>" --verdict praise|reject --project <Project> <short title>. If their words don't say what worked or what was wrong, ask one short question and save the answer too. Then link it to the law grimlaw suggests, if one truly says the same. If this is not a reaction, ignore this note.`;
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext } }));
+    process.stdout.write(JSON.stringify(event === ANTIGRAVITY
+      ? { injectSteps: [{ systemMessage: { systemMessage: additionalContext } }] }
+      : { hookSpecificOutput: { hookEventName: event, additionalContext } }));
   } catch {
     // A hook must never block a prompt.
   }
@@ -41,6 +45,11 @@ export function readSettings(p) {
   if (!existsSync(p)) return {};
   try { return JSON.parse(readFileSync(p, 'utf8') || '{}'); } catch { throw new Error(`${p} has a comment or a mistake in its JSON, so grimlaw left it alone. Fix it, then run this again`); }
 }
+export function writeSettings(p, s) {
+  if (!Object.keys(s).length) return rmSync(p, { force: true });
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(p, `${JSON.stringify(s, null, 2)}\n`);
+}
 const installedIn = (p, event) => (readSettings(p).hooks?.[event] || []).some((g) => (g.hooks || []).some(ours));
 
 export function setHook(p, event, on) {
@@ -49,8 +58,14 @@ export function setHook(p, event, on) {
   s.hooks = { ...s.hooks, [event]: on ? [...rest, { hooks: [{ type: 'command', command: command(event) }] }] : rest };
   if (!s.hooks[event].length) delete s.hooks[event];
   if (!Object.keys(s.hooks).length) delete s.hooks;
-  mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, JSON.stringify(s, null, 2) + '\n');
+  writeSettings(p, s);
+}
+
+// Antigravity keeps each hook under its own name, and runs it before every model call.
+export function setNamedHook(p, on) {
+  const { grimlaw, ...s } = readSettings(p);
+  if (!on && !grimlaw) return;
+  writeSettings(p, on ? { ...s, grimlaw: { [ANTIGRAVITY]: [{ type: 'command', command: command(ANTIGRAVITY) }] } } : s);
 }
 
 export function hooks(args) {

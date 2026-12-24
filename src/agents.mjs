@@ -1,26 +1,29 @@
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { findBookRoot, openBook, resolveBooks, same } from './book.mjs';
-import { readSettings, setHook } from './hooks.mjs';
+import { findBookRoot, openBook, registryPath, resolveBooks, same } from './book.mjs';
+import { readSettings, setHook, setNamedHook, writeSettings } from './hooks.mjs';
 import { addBook, shelf } from './shelf.mjs';
 
 const BIN = fileURLToPath(new URL('../bin/grimlaw.mjs', import.meta.url));
 const at = (variable, ...path) => process.env[variable] || join(homedir(), ...path);
 const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
 const write = (p, text) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, text); };
+const writeOrRemove = (p, text) => (text ? write(p, text) : rmSync(p));
 
 function known() {
   const claude = at('CLAUDE_CONFIG_DIR', '.claude'), codex = at('CODEX_HOME', '.codex'), gemini = join(homedir(), '.gemini');
   const copilot = at('COPILOT_HOME', '.copilot'), cursor = join(homedir(), '.cursor');
+  const antigravity = join(gemini, 'antigravity-cli'), onlyAntigravity = existsSync(antigravity) && !existsSync(join(gemini, 'settings.json'));
   const opencode = join(at('XDG_CONFIG_HOME', '.config'), 'opencode');
   const codexRules = read(join(codex, 'AGENTS.override.md')).trim() ? 'AGENTS.override.md' : 'AGENTS.md';
   const borrows = !existsSync(join(opencode, 'AGENTS.md')) && existsSync(join(claude, 'CLAUDE.md'));
   return [
     { name: 'Claude Code', home: claude, rules: join(claude, 'CLAUDE.md'), hook: [join(claude, 'settings.json'), 'UserPromptSubmit'] },
     { name: 'Codex', home: codex, rules: join(codex, codexRules), hook: [join(codex, 'hooks.json'), 'UserPromptSubmit'], after: 'it will ask you to trust the reminder once' },
-    { name: 'Gemini CLI', home: gemini, rules: join(gemini, 'GEMINI.md'), hook: [join(gemini, 'settings.json'), 'BeforeAgent'] },
+    ...(onlyAntigravity ? [] : [{ name: 'Gemini CLI', home: gemini, rules: join(gemini, 'GEMINI.md'), hook: [join(gemini, 'settings.json'), 'BeforeAgent'] }]),
+    { name: 'Antigravity', home: antigravity, rules: join(gemini, 'GEMINI.md'), namedHook: join(gemini, 'config', 'hooks.json'), sandbox: join(antigravity, 'settings.json') },
     { name: 'OpenCode', home: opencode, rules: borrows ? null : join(opencode, 'AGENTS.md'), reads: 'reads Claude Code’s instructions' },
     { name: 'Copilot CLI', home: copilot, rules: join(copilot, 'copilot-instructions.md') },
     { name: 'Cursor', home: cursor, mcp: join(cursor, 'mcp.json') },
@@ -48,11 +51,32 @@ If \`grimlaw\` is not found, use \`"${process.execPath}" "${BIN}"\`.
 <!-- grimlaw:end -->`;
 }
 
+// Antigravity's sandbox hides every folder it was not told about. These rules let it read the books, and nothing more.
+const readRule = (path) => `read_file(${path})`;
+const isReadRule = (rule) => {
+  const path = rule.match(/^read_file\((.+)\)$/)?.[1];
+  return !!path && (path === dirname(registryPath()) || existsSync(join(path, 'grimlaw.json')));
+};
+
+function allowReading(p) {
+  const s = readSettings(p), allow = s.permissions?.allow || [];
+  const missing = [dirname(registryPath()), ...shelf().map((b) => b.root)].map(readRule).filter((rule) => !allow.includes(rule));
+  if (missing.length) writeSettings(p, { ...s, permissions: { ...s.permissions, allow: [...allow, ...missing] } });
+}
+
+function stopReading(p) {
+  const s = readSettings(p), allow = s.permissions?.allow || [], rest = allow.filter((rule) => !isReadRule(rule));
+  if (rest.length === allow.length) return;
+  if (rest.length) s.permissions.allow = rest; else delete s.permissions.allow;
+  if (!Object.keys(s.permissions).length) delete s.permissions;
+  writeSettings(p, s);
+}
+
 function teach(agent, book) {
   if (agent.mcp) {
     const s = readSettings(agent.mcp);
     s.mcpServers = { ...s.mcpServers, grimlaw: { command: process.execPath, args: [BIN, 'mcp', '--book', book.root] } };
-    write(agent.mcp, `${JSON.stringify(s, null, 2)}\n`);
+    writeSettings(agent.mcp, s);
     return 'can use your book through MCP';
   }
   if (!agent.rules) return agent.reads;
@@ -63,11 +87,17 @@ function teach(agent, book) {
 }
 
 function forget(agent) {
-  if (agent.rules && BLOCK.test(read(agent.rules))) write(agent.rules, tidy(read(agent.rules).replace(BLOCK, '\n\n')));
+  if (agent.rules && BLOCK.test(read(agent.rules))) writeOrRemove(agent.rules, tidy(read(agent.rules).replace(BLOCK, '\n\n')));
   if (agent.hook) setHook(...agent.hook, false);
+  if (agent.namedHook) setNamedHook(agent.namedHook, false);
+  if (agent.sandbox) stopReading(agent.sandbox);
   if (agent.mcp && read(agent.mcp)) {
     const s = readSettings(agent.mcp);
-    if (s.mcpServers?.grimlaw) { delete s.mcpServers.grimlaw; write(agent.mcp, `${JSON.stringify(s, null, 2)}\n`); }
+    if (s.mcpServers?.grimlaw) {
+      delete s.mcpServers.grimlaw;
+      if (!Object.keys(s.mcpServers).length) delete s.mcpServers;
+      writeSettings(agent.mcp, s);
+    }
   }
 }
 
@@ -99,6 +129,7 @@ export function refresh() {
     if (!root || !existsSync(join(root, 'grimlaw.json'))) continue;
     const now = block(openBook(root));
     if (!text.includes(now)) write(agent.rules, text.replace(BLOCK, (old) => `${old.match(/^\n*/)[0]}${now}${old.match(/\n*$/)[0]}`));
+    if (agent.sandbox) allowReading(agent.sandbox);
   }
 }
 
@@ -111,7 +142,9 @@ export function connect(opts = {}) {
   each(agents, (agent) => {
     const taught = teach(agent, book);
     if (agent.hook) setHook(...agent.hook, true);
-    console.log(`${agent.name.padEnd(12)} ${taught}${agent.hook ? `, and is reminded to save your reactions${agent.after ? ` (${agent.after})` : ''}` : ''}`);
+    if (agent.namedHook) setNamedHook(agent.namedHook, true);
+    if (agent.sandbox) allowReading(agent.sandbox);
+    console.log(`${agent.name.padEnd(12)} ${taught}${agent.sandbox ? ', can read it from its sandbox' : ''}${agent.hook || agent.namedHook ? `, and is reminded to save your reactions${agent.after ? ` (${agent.after})` : ''}` : ''}`);
   });
   console.log('\nStart a new session in each and talk normally. Undo with grimlaw disconnect.');
 }
