@@ -52,6 +52,18 @@ test('a pack holds the general rules and nothing private', () => {
   assert.match(fails(mine, 'pack', mine, '--write'), /not a pack grimlaw made/);
 });
 
+test('words set apart as a quote never leave the book', () => {
+  const quoted = join(home, 'quoted');
+  const id = law('Rows settle whole', 'A row stops on its edge. What the owner said:\n\n> just stop it halfway\nlike before\n>\n> bad taste\n\nThen it rests.', { domain: 'layout' });
+  law('Only their words', 'What they said:\n\n> never leave half a row on the screen again', { domain: 'layout' });
+  const preview = grimlaw(mine, 'pack', quoted, '--name', 'Rows', '--domain', 'layout', '--write');
+  const text = filesIn(quoted).map((f) => readFileSync(f, 'utf8')).join('\n');
+  assert.match(text, /A row stops on its edge\.\n\nThen it rests\./);
+  assert.doesNotMatch(preview + text, /halfway|like before|bad taste|owner said|they said|half a row/i);
+  assert.match(preview + grimlaw(mine, 'pack', join(home, 'quoted-again'), '--domain', 'layout'), /Only their words: nothing is left of it without your own words/);
+  grimlaw(mine, 'retire', id);
+});
+
 test('someone adds the pack, sees what a new version changes, and makes it theirs', () => {
   git(pack, 'init', '-q'); git(pack, 'add', '-A'); git(pack, 'commit', '-qm', 'one');
   grimlaw(home, 'books', 'remove', mine);

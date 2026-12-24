@@ -16,8 +16,10 @@ function secretsOf(home, atoms) {
   return { name, spoken, tells: (text) => name.test(text) || PERSON.test(text.replace(/["“][^"”]*["”]/g, '""')) || spoken(text) || DATE.test(text) };
 }
 
+const QUOTED = /(?:[^\n.!?]*:[ \t]*\n(?:[ \t]*\n)*)?^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?>[^\n]*(?:\n(?![ \t]*(?:\n|$))[^\n]+)*/gm;
+
 function clean(body, secrets) {
-  const rule = body.replace(/\s*\(([^()]*)\)/g, (all, inside) => (secrets.tells(inside) ? '' : all));
+  const rule = body.replace(QUOTED, '').replace(/\s*\(([^()]*)\)/g, (all, inside) => (secrets.tells(inside) ? '' : all));
   return rule.split(/\n{2,}/).map((block) => block.replace(/\s*\n\s*/g, ' ').split(/(?<=[.!?])\s+/).filter((s) => !secrets.tells(s)).join(' ')).filter(Boolean).join('\n\n').replace(/\s+([.,;:])/g, '$1').trim();
 }
 
