@@ -120,7 +120,7 @@ grimlaw eval                  # your exam: which searches find their law, and wh
 
 **Gemini CLI** no longer lets personal Google accounts sign in, so use Antigravity with one. Gemini CLI still works with an API key or a company account.
 
-**Cursor** asks before it uses a grimlaw tool. In `-p` mode nobody can answer, so it refuses instead: allow the brief first with `"Mcp(grimlaw:grimlaw_brief)"` under `permissions.allow` in the project's `.cursor/cli.json`. Cursor's newer Grok-based CLI reads the same `~/.cursor/mcp.json`, so it needs no setup of its own.
+**Cursor** asks before it uses a grimlaw tool. In `-p` mode nobody can answer, so it refuses instead: allow the brief first with `"Mcp(grimlaw:grimlaw_brief)"` under `permissions.allow` in the project's `.cursor/cli.json`. Cursor's newer Grok-based CLI reads the same `~/.cursor/mcp.json`, so it needs no setup of its own; for `-p` there, add `--allow "MCPTool(grimlaw__*)"`, which allows every grimlaw tool. Approving rules still stays with you.
 
 Each gets one short marked section; everything else in the file stays as it was, and `grimlaw disconnect` takes it out. When grimlaw improves, that section updates itself the next time you send an agent a message, so you never run `grimlaw connect` again for it. The reminder reads each message you send, and adds a note only when it sounds like a reaction to work. It never blocks a message.
 
