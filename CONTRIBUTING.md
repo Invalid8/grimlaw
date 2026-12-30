@@ -5,7 +5,7 @@ grimlaw is a small tool on purpose: plain files, no dependencies, Node 18 or lat
 ## Running it
 
 ```sh
-git clone <this repo> && cd grimlaw
+git clone https://github.com/Invalid8/grimlaw.git && cd grimlaw
 npm test                                  # node:test, no install needed
 node bin/grimlaw.mjs brief --book examples/demo-book "onboarding transitions for a mobile app"
 ```
